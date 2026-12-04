@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MB Логер</title>
+<style>
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --panel2:#f6f8fa; --fg:#1b2127; --muted:#5d6975; --line:#d9dfe5; --grid:#e6eaee;
+  --accent:#0b6f8f; --accent-fg:#ffffff; --ok:#2f8a3c; --warn:#b7791f; --bad:#c2372f; --stop:#c2372f;
+  --s1:#0b6f8f; --s2:#d0632b; --s3:#5a8f29;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,"SFMono-Regular",monospace;
+  --body:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#101418; --panel:#181d23; --panel2:#1e252c; --fg:#e4e9ee; --muted:#93a0ad; --line:#2a323a; --grid:#232a31;
+  --accent:#43aed0; --accent-fg:#0d1a20; --ok:#62c06f; --warn:#e2b24f; --bad:#f06a5f; --stop:#d9453b;
+  --s1:#4fb3d3; --s2:#f08a50; --s3:#8fc65a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#101418; --panel:#181d23; --panel2:#1e252c; --fg:#e4e9ee; --muted:#93a0ad; --line:#2a323a; --grid:#232a31;
+  --accent:#43aed0; --accent-fg:#0d1a20; --ok:#62c06f; --warn:#e2b24f; --bad:#f06a5f; --stop:#d9453b;
+  --s1:#4fb3d3; --s2:#f08a50; --s3:#8fc65a; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 var(--body)}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--accent)}
+.wrap{max-width:1200px;margin:0 auto;padding:0 16px 40px}
+
+/* горна лента */
+.top{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:14px;padding-top:10px;padding-bottom:10px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:18px;letter-spacing:.3px;white-space:nowrap}
+.brand small{font-weight:500;color:var(--muted);font-size:13px;margin-left:6px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:1px solid transparent;border-radius:8px;padding:7px 14px;color:var(--muted);font-weight:600}
+nav button[aria-selected="true"]{background:var(--panel2);border-color:var(--line);color:var(--fg)}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.pill.rec .dot{background:var(--bad);animation:blink 1s infinite}
+.pill.ok .dot{background:var(--ok)}
+.pill.off .dot{background:var(--warn)}
+@keyframes blink{50%{opacity:.25}}
+.iconbtn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+
+h2{font-size:16px;margin:26px 0 10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
+.muted{color:var(--muted)}
+.hidden{display:none!important}
+
+/* режими */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.card h3{margin:0;font-size:17px;display:flex;align-items:center;gap:8px}
+.card p{margin:0;color:var(--muted);font-size:14px;flex:1}
+.num{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);font-size:13px;color:var(--muted)}
+.badge{white-space:nowrap;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-weight:500}
+.btn{border:0;border-radius:9px;padding:10px 16px;font-weight:700;background:var(--accent);color:var(--accent-fg)}
+.btn.sec{background:var(--panel2);color:var(--fg);border:1px solid var(--line);font-weight:600}
+.btn.stop{background:var(--stop);color:#fff;padding:12px 28px;font-size:17px}
+.btn:disabled{opacity:.5;cursor:default}
+.card.small{padding:12px 14px}
+.card.small h3{font-size:15px}
+details.more{margin-top:14px}
+details.more>summary{cursor:pointer;color:var(--muted);font-weight:600;padding:6px 0}
+.banner{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:12px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px}
+
+/* жив запис */
+.livehead{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:18px}
+.livehead .t{font-size:19px;font-weight:700}
+.stats{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:14px}
+.stats b{color:var(--fg);font-variant-numeric:tabular-nums}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:92px}
+.tile .l{font-size:13px;color:var(--muted);font-weight:600}
+.tile .v{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15;margin-top:4px;white-space:nowrap}
+.tile .v small{font-size:15px;font-weight:600;color:var(--muted);margin-left:3px}
+.tile .s{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tile.big .v{font-size:44px}
+.tile.warn .v{color:var(--warn)} .tile.bad .v{color:var(--bad)}
+.flags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.flag{border:1px solid var(--line);border-radius:7px;padding:4px 9px;font-size:13px;font-weight:700;color:var(--muted);background:var(--panel)}
+.flag.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.flag.on.bad{background:var(--bad);border-color:var(--bad);color:#fff}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px;margin-top:10px}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.chart .ct{display:flex;gap:14px;align-items:center;font-size:13px;color:var(--muted);font-weight:600;flex-wrap:wrap}
+.key{display:inline-flex;align-items:center;gap:5px;font-weight:500}
+.key i{display:inline-block;width:18px;height:0;border-top:2.5px solid}
+.key i.d{border-top-style:dashed}
+canvas{width:100%;height:190px;display:block;margin-top:6px}
+.statusline{font:13px/1.4 var(--mono);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-top:10px;white-space:pre-wrap;word-break:break-word;color:var(--muted)}
+.console{font:13px/1.45 var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-height:340px;overflow:auto;white-space:pre-wrap;word-break:break-word;margin-top:8px}
+.console .w{color:var(--warn)} .console .r{color:var(--ok);font-weight:700}
+.allgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px;margin-top:8px}
+.av{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;display:flex;gap:8px;align-items:baseline}
+.av .n{font:12px var(--mono);color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.av .x{font:600 15px var(--mono);font-variant-numeric:tabular-nums}
+.av .u{font-size:11px;color:var(--muted)}
+.results{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:10px}
+.results div{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;padding:3px 0}
+
+/* логове */
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0 10px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.tablewrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);background:var(--panel2)}
+tr:last-child td{border-bottom:0}
+td.n{font-variant-numeric:tabular-nums}
+td .act{display:flex;gap:6px}
+td .act button{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:4px 10px;font-size:13px;font-weight:600}
+.tag{font-size:12px;font-weight:700;border-radius:6px;padding:2px 7px;background:var(--panel2);border:1px solid var(--line)}
+
+/* настройки */
+.form{display:grid;gap:10px;max-width:640px}
+.field{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;grid-template-columns:1fr 130px;gap:4px 14px;align-items:center}
+.field label{font-weight:600}
+.field input{font:inherit;font-size:16px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);width:100%;text-align:right;font-variant-numeric:tabular-nums}
+.field .h{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.msg{font-weight:600;margin-left:10px}
+.msg.ok{color:var(--ok)} .msg.bad{color:var(--bad)}
+.err{background:var(--bad);color:#fff;padding:9px 16px;font-weight:600;text-align:center}
+footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center}
+@media (max-width:560px){ .tile .v{font-size:26px} .tile.big .v{font-size:34px} .field{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div id="conn" class="err hidden">Няма връзка с логера. Затворен ли е черният прозорец? Пусни отново СТАРТ.bat.</div>
+<div class="top"><div class="wrap">
+  <div class="brand">MB Логер</div>
+  <nav role="tablist">
+    <button role="tab" data-tab="rec" aria-selected="true">Запис</button>
+    <button role="tab" data-tab="logs" aria-selected="false">Логове</button>
+    <button role="tab" data-tab="set" aria-selected="false">Настройки</button>
+  </nav>
+  <div class="spacer"></div>
+  <span class="pill" id="pill"><span class="dot"></span><span id="pilltxt">Готов</span></span>
+  <button class="iconbtn" id="theme" title="Светла / тъмна тема">◐</button>
+</div></div>
+
+<main class="wrap">
+  <!-- ЗАПИС -->
+  <section id="tab-rec">
+    <div id="modes">
+      <div id="lastjob"></div>
+      <h2>Режими</h2>
+      <div class="cards" id="mainmodes"></div>
+      <details class="more" id="moredet">
+        <summary>Други режими</summary>
+        <div class="cards" id="othermodes" style="margin-top:10px"></div>
+      </details>
+      <h2>Проба без кола</h2>
+      <div class="cards" id="demomodes"></div>
+    </div>
+
+    <div id="live" class="hidden">
+      <div class="livehead">
+        <div>
+          <div class="t" id="ltitle"></div>
+          <div class="stats">
+            <span>Време <b id="lel">0:00</b></span>
+            <span>Записа <b id="lrows">0</b></span>
+            <span>Скорост <b id="lhz">–</b> /с</span>
+            <span>Файл <b id="lfile">–</b></span>
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn stop" id="stopbtn">СТОП</button>
+        <div id="donebtns" class="hidden" style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" id="graphbtn">Графики</button>
+          <button class="btn sec" id="tablebtn">Таблица</button>
+          <button class="btn sec" id="folderbtn2">Отвори папката</button>
+          <button class="btn sec" id="backbtn">Нов запис</button>
+        </div>
+      </div>
+      <div class="results hidden" id="results"></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="flags hidden" id="flags"></div>
+      <div class="charts" id="charts"></div>
+      <div class="statusline hidden" id="status"></div>
+      <details id="alldet" style="margin-top:10px">
+        <summary class="muted" style="cursor:pointer;font-weight:600">Всички стойности <span id="allcnt"></span></summary>
+        <input type="search" id="allq" placeholder="Търси (напр. темп, oil, rail)" style="margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);font:inherit;width:min(100%,320px)">
+        <div class="allgrid" id="allgrid"></div>
+      </details>
+      <details id="condet" style="margin-top:10px">
+        <summary class="muted" style="cursor:pointer;font-weight:600">Съобщения от логера</summary>
+        <div class="console" id="console"></div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ЛОГОВЕ -->
+  <section id="tab-logs" class="hidden">
+    <div class="toolbar">
+      <div id="chips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+      <div class="spacer"></div>
+      <button class="btn sec" id="opensel" disabled>Графики на избраните</button>
+      <button class="btn sec" id="folderbtn">Отвори папката</button>
+      <button class="btn sec" id="refresh">Обнови</button>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th></th><th>Вид</th><th>Дата</th><th>Продълж.</th><th>Размер</th><th>Файл</th><th></th></tr></thead>
+      <tbody id="logrows"></tbody>
+    </table></div>
+    <p class="muted" style="font-size:13px">„Таблица“ показва всеки CSV подреден (сортиране с клик на колона, търсене на колона, мин/средно/макс). „Засечи“ пуска засичането от лога (времена 0-100, 60-100… и приблизителна мощност) с маса 1800 kg. Графиките се отварят в нов раздел.</p>
+  </section>
+
+  <!-- НАСТРОЙКИ -->
+  <section id="tab-set" class="hidden">
+    <h2>Настройки на колата</h2>
+    <p class="muted" style="margin-top:-4px">Ползват се за сметките в логера: реално гориво, ламбди, kg/h, предавка. Важат от следващия запис. Записват се в <code>NASTROIKI.txt</code>.</p>
+    <div class="form" id="form"></div>
+    <div style="margin-top:14px"><button class="btn" id="save">Запази</button><span class="msg" id="savemsg"></span></div>
+  </section>
+
+  <footer>Направено от Кристиян Арнаудов. Без комерсиална цел. Тествано само на W211 E200 CDI (OM646, EDC16 CR3). Ползваш на свой риск.<br>Само чете от колата. Работи само на този компютър.</footer>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function store(k,v){ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v);}catch(e){ return null; } }
+async function api(path,body){
+  const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+  const r=await fetch(path,o); let j=null; try{ j=await r.json(); }catch(e){}
+  return {ok:r.ok, data:j};
+}
+
+/* ---------- тема ---------- */
+(function(){ const t=store('theme'); if(t) document.documentElement.dataset.theme=t; })();
+$('theme').onclick=()=>{ const cur=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  const nt=cur==='dark'?'light':'dark'; document.documentElement.dataset.theme=nt; store('theme',nt); drawCharts(); };
+
+/* ---------- раздели ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+function showTab(t){
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
+  ['rec','logs','set'].forEach(x=>$('tab-'+x).classList.toggle('hidden',x!==t));
+  if(t==='logs') loadLogs(); if(t==='set') loadSettings();
+}
+
+/* ---------- режими ---------- */
+let MODES=[];
+async function loadModes(){
+  const r=await api('/api/modes'); MODES=r.data||[];
+  const card=(m,i,small)=>`<div class="card${small?' small':''}"><h3>${i!=null?`<span class="num">${i}</span>`:''}${esc(m.title)}${m.rate?` <span class="badge">${esc(m.rate)}</span>`:''}</h3><p>${esc(m.desc)}</p><div><button class="btn${small?' sec':''}" data-start="${m.id}">Старт</button></div></div>`;
+  $('mainmodes').innerHTML=MODES.filter(m=>m.group==='main').map((m,i)=>card(m,i+1,false)).join('');
+  $('othermodes').innerHTML=MODES.filter(m=>m.group==='other').map(m=>card(m,null,true)).join('');
+  $('demomodes').innerHTML=MODES.filter(m=>m.group==='demo').map(m=>card(m,null,true)).join('');
+  document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>startMode(b.dataset.start));
+}
+async function startMode(id){
+  document.querySelectorAll('[data-start]').forEach(b=>b.disabled=true);
+  const r=await api('/api/start',{mode:id});
+  if(!r.ok){ alert(r.data?.msg||'Не тръгна.'); }
+  else { VIEW='live'; resetLive(); }
+  document.querySelectorAll('[data-start]').forEach(b=>b.disabled=false);
+  poll(true);
+}
+$('stopbtn').onclick=async()=>{ $('stopbtn').disabled=true; $('stopbtn').textContent='Спира…'; await api('/api/stop',{}); };
+$('backbtn').onclick=()=>{ VIEW='modes'; render(); };
+$('folderbtn').onclick=$('folderbtn2').onclick=()=>api('/api/open_folder',{});
+$('tablebtn').onclick=()=>{ if(JOBSTATE?.file) window.open('/tabela?log='+encodeURIComponent(JOBSTATE.file),'_blank'); };
+$('graphbtn').onclick=()=>{ if(JOBSTATE?.file) window.open('/grafiki?log='+encodeURIComponent(JOBSTATE.file),'_blank'); };
+
+/* ---------- живи стойности ---------- */
+const TILES={
+  engine:[
+    {l:'Обороти', k:'rpm', d:0, big:1},
+    {l:'Скорост', k:'speed_kmh', d:0, u:'км/ч', big:1},
+    {l:'Предавка', f:r=>r.gear_calc??r.gear_info, d:0, big:1, need:['gear_calc','gear_info']},
+    {l:'Педал', k:'pedal_pct', d:0, u:'%'},
+    {l:'Буст реален / желан', f:r=>boost(r,'boost_hPa'), f2:r=>boost(r,'boost_des_hPa'), d:2, u:'bar', need:['boost_hPa']},
+    {l:'Гориво реално', f:r=>r.fuel_real_mm3_hub??r.fuel_mm3_hub, d:1, u:'mm³', s:r=>r.fuel_mm3_hub!=null&&r.fuel_real_mm3_hub!=null&&r.fuel_real_mm3_hub!==r.fuel_mm3_hub?`ECU ${r.fuel_mm3_hub.toFixed(1)}`:'', need:['fuel_mm3_hub']},
+    {l:'Искано / зададено', k:'q_wish_mm3', k2:'q_setpoint_mm3', d:1, u:'mm³'},
+    {l:'Рейл реален / желан', k:'rail_bar', k2:'rail_des_bar', d:0, u:'bar'},
+    {l:'VNT', k:'vnt_pct', d:0, u:'%'},
+    {l:'T2 след турбото', k:'charge_T2_C', d:0, u:'°C', warn:v=>v>=70?'bad':v>=55?'warn':''},
+    {l:'λ норм. / sd', f:r=>lam(r.lambda_norm), f2:r=>lam(r.lambda_sd), d:2, need:['lambda_norm'], warn:v=>v>0&&v<1.1?'bad':v>0&&v<1.2?'warn':''},
+    {l:'MAF норм.', k:'maf_norm_kgh', d:0, u:'kg/h'},
+    {l:'Начало / край вп.', k:'soi_main_deg', k2:'eoi_deg_atdc', d:1, u:'°'},
+    {l:'Охл. течност', k:'coolant_C', d:0, u:'°C'},
+    {l:'Масло', k:'oil_temp_C', d:0, u:'°C'},
+    {l:'Корекции цил. 1–4', f:r=>[1,2,3,4].map(i=>r['cyl'+i+'_corr_mm3']).every(v=>v==null)?null:'', s:r=>[1,2,3,4].map(i=>{const v=r['cyl'+i+'_corr_mm3'];return v==null?'–':(v>=0?'+':'')+v.toFixed(2);}).join('  '), need:['cyl1_corr_mm3']},
+    {l:'Разход', k:'fuel_lph', d:1, u:'л/ч'},
+    {l:'Момент', k:'nm_engine_out', d:0, u:'Nm'},
+    {l:'Катализатор (модел)', k:'cat_temp_model_C', d:0, u:'°C'},
+    {l:'Външна', k:'ambient_C', d:0, u:'°C'},
+    {l:'Масло ниво', k:'oil_level_mm', d:0, u:'mm'},
+    {l:'Масло (датчик)', k:'oil_temp_sensor_C', d:0, u:'°C'},
+    {l:'Рейл грешка', k:'rail_error_bar', d:0, u:'bar'},
+    {l:'Дозиращ вентил', k:'meter_current_mA', k2:'meter_current_sp_mA', d:0, u:'mA'},
+    {l:'Дюзи цил. 1–4', f:r=>[1,2,3,4].map(i=>r['fbc_cyl'+i+'_mm3']).every(v=>v==null)?null:'', s:r=>[1,2,3,4].map(i=>{const v=r['fbc_cyl'+i+'_mm3'];return v==null?'–':(v>=0?'+':'')+v.toFixed(2);}).join('  '), need:['fbc_cyl1_mm3']},
+    {l:'Прекъсвания', k:'misfire_status', d:0},
+    {l:'Кутията реже', k:'egs_nm_reduce', d:0, u:'Nm'},
+  ],
+  egs:[
+    {l:'Програма', k:'program_txt', big:1},
+    {l:'Лост', k:'selector_txt', big:1},
+    {l:'Предавка', f:r=>r.gear_actual, f2:r=>r.gear_target, sep:' → ', d:0, big:1, need:['gear_actual']},
+    {l:'Разрешени', f:r=>r.gear_min, f2:r=>r.gear_max, sep:' – ', d:0, need:['gear_min']},
+    {l:'Обороти', k:'engine_rpm', d:0},
+    {l:'Турбина', k:'turbine_rpm', d:0},
+    {l:'Изход', k:'output_rpm', d:0},
+    {l:'Момент / след преобр.', k:'engine_nm', k2:'engine_nm_conv', d:0, u:'Nm'},
+    {l:'Приплъзване / желано', k:'tcc_slip_rpm', k2:'tcc_slip_des_rpm', d:0},
+    {l:'Скорост', k:'speed_rear_kmh', d:0, u:'км/ч'},
+    {l:'Масло (сурово)', k:'oil_temp_raw', d:0},
+    {l:'Буква на таблото', k:'c418_prog_txt'},
+    {l:'Наклон', k:'slope', d:3},
+  ],
+  drag:[
+    {l:'Скорост', k:'speed_kmh', d:1, u:'км/ч', big:1},
+    {l:'Обороти', k:'rpm', d:0, big:1},
+    {l:'Предавка', k:'gear_info', d:0, big:1},
+    {l:'Педал', k:'pedal_pct', d:0, u:'%'},
+    {l:'Буст абс.', k:'boost_hPa', d:0, u:'hPa'},
+    {l:'Гориво', k:'fuel_mm3_hub', d:1, u:'mm³'},
+    {l:'Наклон (сурово)', k:'slope_raw', d:3},
+  ],
+};
+const FLAGS=[['kickdown','Кикдаун'],['upshift','Вдига'],['downshift','Сваля'],['paddle_plus','Перо +'],['paddle_minus','Перо −'],
+  ['lever_plus','Лост +'],['lever_minus','Лост −'],['tcc_active','Блокировка'],['protect_bit','Защита',1],['limp_mode','Авариен',1],['fault_now','Грешка',1],['asr_active','ASR']];
+const CHARTS={
+  engine:[{t:'Буст, bar', s:[{f:r=>boost(r,'boost_hPa'),n:'реален',c:'--s1'},{f:r=>boost(r,'boost_des_hPa'),n:'желан',c:'--s2',dash:1}]},
+          {t:'Обороти и гориво', s:[{f:r=>r.rpm,n:'обороти',c:'--s1'},{f:r=>(r.fuel_real_mm3_hub??r.fuel_mm3_hub)==null?null:(r.fuel_real_mm3_hub??r.fuel_mm3_hub)*50,n:'гориво ×50 mm³',c:'--s3',dash:1}]}],
+  egs:[{t:'Обороти', s:[{f:r=>r.engine_rpm,n:'двигател',c:'--s1'},{f:r=>r.turbine_rpm,n:'турбина',c:'--s2',dash:1}]},
+       {t:'Предавка', s:[{f:r=>r.gear_actual,n:'текуща',c:'--s1'},{f:r=>r.gear_target,n:'целева',c:'--s2',dash:1}]}],
+  drag:[{t:'Скорост, км/ч', s:[{f:r=>r.speed_kmh,n:'скорост',c:'--s1'}]}],
+};
+function lam(v){ return v==null?null:v>9?'>9':v; }
+let DOCS={}; fetch('/api/kolony').then(r=>r.json()).then(d=>DOCS=d||{}).catch(()=>{});
+function updateAll(r){
+  $('allcnt').textContent=COLS.length?'('+COLS.length+')':'';
+  if(!$('alldet').open) return;
+  const q=$('allq').value.trim().toLowerCase();
+  const cols=COLS.filter(c=>!q||c.toLowerCase().includes(q)||(DOCS[c]?.d||'').toLowerCase().includes(q));
+  $('allgrid').innerHTML=cols.map(c=>{ const d=DOCS[c], v=r[c];
+    return `<div class="av" title="${esc(d?d.d:c)}"><span class="n">${esc(c)}</span><span class="x">${v==null?'–':esc(typeof v==='number'?+v.toFixed(3):v)}</span><span class="u">${esc(d&&d.u!=='-'?d.u:'')}</span></div>`; }).join('');
+}
+function boost(r,k){ return r[k]!=null&&r.atm_hPa!=null?(r[k]-r.atm_hPa)/1000:null; }
+
+let VIEW='modes', JOBSTATE=null, JOBKEY=null, C=0, R=0, ROWS=[], COLS=[], LAST=null;
+function resetLive(){ C=0; R=0; ROWS=[]; COLS=[]; LAST=null; $('console').innerHTML=''; $('stopbtn').disabled=false; $('stopbtn').textContent='СТОП'; }
+
+function fmt(v,d){ if(v==null||v==='') return '–'; if(typeof v!=='number') return esc(v); return d==null?String(v):v.toFixed(d); }
+function tileVal(t,r){
+  const a=t.f?t.f(r):r[t.k], b=t.f2?t.f2(r):(t.k2?r[t.k2]:undefined);
+  return {a,b};
+}
+function buildTiles(kind){
+  const list=(TILES[kind]||[]).filter(t=>(t.need||[t.k]).some(k=>COLS.includes(k)));
+  $('tiles').innerHTML=list.map((t,i)=>`<div class="tile${t.big?' big':''}" id="tile${i}"><div class="l">${esc(t.l)}</div><div class="v">–</div><div class="s"></div></div>`).join('');
+  $('tiles').dataset.kind=kind; $('tiles').dataset.n=list.length; buildTiles.list=list;
+  const fl=kind==='egs'?FLAGS.filter(f=>COLS.includes(f[0])):[];
+  $('flags').innerHTML=fl.map(f=>`<span class="flag" data-f="${f[0]}" data-bad="${f[2]?1:''}">${esc(f[1])}</span>`).join('');
+  $('flags').classList.toggle('hidden',!fl.length);
+  const ch=CHARTS[kind]||[];
+  $('charts').innerHTML=ch.map((c,i)=>`<div class="chart"><div class="ct">${esc(c.t)}${c.s.map(s=>`<span class="key"><i class="${s.dash?'d':''}" style="border-color:${css(s.c)}"></i>${esc(s.n)}</span>`).join('')}<span class="spacer"></span><span>последните 30 s</span></div><canvas id="cv${i}"></canvas></div>`).join('');
+}
+function updateTiles(r){
+  (buildTiles.list||[]).forEach((t,i)=>{
+    const el=$('tile'+i); if(!el) return;
+    const {a,b}=tileVal(t,r);
+    let h=fmt(a,t.d); if(b!==undefined) h+=`<small>${t.sep||' / '}${fmt(b,t.d)}</small>`; if(t.u) h+=`<small>${esc(t.u)}</small>`;
+    if(t.f&&a===''&&t.s) h='';
+    el.querySelector('.v').innerHTML=h;
+    el.querySelector('.s').textContent=t.s?t.s(r):'';
+    el.classList.remove('warn','bad'); const w=t.warn&&typeof a==='number'?t.warn(a):''; if(w) el.classList.add(w);
+  });
+  document.querySelectorAll('#flags .flag').forEach(f=>{ const on=!!r[f.dataset.f]; f.classList.toggle('on',on); f.classList.toggle('bad',on&&!!f.dataset.bad); });
+}
+
+function drawCharts(){
+  const kind=JOBSTATE?.kind, ch=CHARTS[kind]||[]; if(!ROWS.length) return;
+  const tEnd=ROWS[ROWS.length-1].time_s, tStart=tEnd-30;
+  const rows=ROWS.filter(r=>r.time_s>=tStart);
+  ch.forEach((c,i)=>{
+    const cv=$('cv'+i); if(!cv) return;
+    const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=cv.clientHeight;
+    if(cv.width!==W*dpr||cv.height!==H*dpr){ cv.width=W*dpr; cv.height=H*dpr; }
+    const g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+    let lo=Infinity, hi=-Infinity;
+    c.s.forEach(s=>rows.forEach(r=>{ const v=s.f(r); if(v!=null&&isFinite(v)){ lo=Math.min(lo,v); hi=Math.max(hi,v);} }));
+    if(!isFinite(lo)) return;
+    if(hi-lo<1e-6){ hi+=1; lo-=1; }
+    const pad=(hi-lo)*0.08; lo-=pad; hi+=pad;
+    const L=46, Rr=8, T=6, B=18;
+    const X=t=>L+(t-tStart)/30*(W-L-Rr), Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+    g.font='11px '+css('--body'); g.fillStyle=css('--muted'); g.strokeStyle=css('--grid'); g.lineWidth=1;
+    const step=niceStep((hi-lo)/4);
+    for(let v=Math.ceil(lo/step)*step; v<=hi; v+=step){ const y=Math.round(Y(v))+.5; g.beginPath(); g.moveTo(L,y); g.lineTo(W-Rr,y); g.stroke();
+      g.textAlign='right'; g.textBaseline='middle'; g.fillText(step<0.1?v.toFixed(2):step<1?v.toFixed(1):Math.round(v), L-6, y); }
+    g.textAlign='center'; g.textBaseline='top';
+    for(let s=0;s<=30;s+=10){ g.textAlign=s===30?'right':s===0?'left':'center'; g.fillText(s===30?'сега':'−'+(30-s)+' s', X(tStart+s), H-B+4); }
+    c.s.forEach(s=>{ g.strokeStyle=css(s.c); g.lineWidth=2; g.setLineDash(s.dash?[7,4]:[]); g.beginPath(); let pen=false;
+      rows.forEach(r=>{ const v=s.f(r); if(v==null||!isFinite(v)){ pen=false; return; } const x=X(r.time_s), y=Y(v); if(pen) g.lineTo(x,y); else { g.moveTo(x,y); pen=true; } });
+      g.stroke(); g.setLineDash([]); });
+  });
+}
+function niceStep(s){ const p=Math.pow(10,Math.floor(Math.log10(s))); const n=s/p; return (n<1.5?1:n<3?2:n<7?5:10)*p; }
+window.addEventListener('resize',drawCharts);
+
+function mmss(s){ s=Math.floor(s||0); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0'); }
+
+function render(){
+  const j=JOBSTATE, running=!!(j&&j.running);
+  const pill=$('pill'); pill.className='pill'+(running?' rec':' ok');
+  $('pilltxt').textContent=running?(j.stopping?'Спира…':'Записва'):'Готов';
+  const live=VIEW==='live'&&j;
+  $('modes').classList.toggle('hidden',!!live); $('live').classList.toggle('hidden',!live);
+  if(!live){
+    $('lastjob').innerHTML=j&&!running&&j.file?`<div class="banner"><span>Последен запис: <b>${esc(j.title)}</b> · ${mmss(j.elapsed)} · ${j.nrows} записа · <span class="muted">${esc(j.file)}</span></span><span class="spacer"></span><button class="btn sec" id="seelast">Покажи</button></div>`:'';
+    const sl=$('seelast'); if(sl) sl.onclick=()=>{ VIEW='live'; render(); drawCharts(); };
+    return;
+  }
+  $('ltitle').textContent=j.title+(running?'':(j.rc===0||j.rc==null?' — готово':' — спря с грешка'));
+  $('lel').textContent=mmss(j.elapsed); $('lrows').textContent=j.nrows; $('lhz').textContent=j.hz??'–'; $('lfile').textContent=j.file||'–';
+  $('stopbtn').classList.toggle('hidden',!running);
+  $('donebtns').classList.toggle('hidden',running);
+  $('graphbtn').classList.toggle('hidden',!(j.kind==='engine'&&j.file));
+  $('tablebtn').classList.toggle('hidden',!j.file);
+  const st=$('status'); st.classList.toggle('hidden',!j.status); st.textContent=j.status||'';
+  const res=$('results'); res.classList.toggle('hidden',!(j.results&&j.results.length));
+  res.innerHTML=(j.results||[]).map(x=>`<div>${esc(x)}</div>`).join('');
+  if(j.kind==='check'){ $('condet').open=true; }
+}
+
+let polling=false, failCount=0;
+async function poll(force){
+  if(polling&&!force) return; polling=true;
+  try{
+    const r=await fetch(`/api/state?c=${C}&r=${R}`,{cache:'no-store'}); const s=await r.json();
+    failCount=0; $('conn').classList.add('hidden');
+    const j=s.job, key=j?j.mode+'|'+j.started:null;
+    if(key!==JOBKEY){ JOBKEY=key; resetLive(); $('tiles').dataset.kind=''; if(s.c>0||s.r>0){ polling=false; return poll(true); } }
+    JOBSTATE=j;
+    if(j&&j.running&&VIEW!=='live'&&!poll.seen){ VIEW='live'; }
+    poll.seen=true;
+    if(s.console.length){ const box=$('console'); const atEnd=box.scrollTop+box.clientHeight>=box.scrollHeight-20;
+      box.insertAdjacentHTML('beforeend',s.console.map(([n,t])=>`<div class="${/^\[!\]|не отговаря|Няма|грешка/i.test(t)?'w':/^\*\*\*/.test(t)?'r':''}">${esc(t)}</div>`).join(''));
+      if(atEnd) box.scrollTop=box.scrollHeight; }
+    C=s.c;
+    if(s.cols&&s.cols.length&&s.cols.join()!==COLS.join()){ COLS=s.cols; if(j) buildTiles(j.kind); }
+    if(s.rows.length){ ROWS.push(...s.rows); const cut=ROWS[ROWS.length-1].time_s-40; let i=0; while(i<ROWS.length&&ROWS[i].time_s<cut) i++; if(i) ROWS.splice(0,i); LAST=ROWS[ROWS.length-1]; }
+    R=s.r;
+    if(j && $('tiles').dataset.kind!==j.kind && COLS.length) buildTiles(j.kind);
+    if(j && !COLS.length){ $('tiles').innerHTML=''; $('charts').innerHTML=''; $('tiles').dataset.kind=''; }
+    render();
+    if(VIEW==='live'&&LAST){ updateTiles(LAST); drawCharts(); updateAll(LAST); }
+  }catch(e){ if(++failCount>3) $('conn').classList.remove('hidden'); }
+  finally{ polling=false; }
+}
+setInterval(poll,250);
+
+/* ---------- логове ---------- */
+let LOGLIST=[], FILTER=store('logfilter')||'Всички', SEL=new Set();
+const TYPES=['Всички','Двигател','Кутия','Засичане','Адаптации','Друго'];
+function size(b){ return b>1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB'; }
+function dt(t){ const d=new Date(t*1000); const p=n=>String(n).padStart(2,'0'); return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+async function loadLogs(){ const r=await api('/api/logs'); LOGLIST=r.data||[]; drawLogs(); }
+function drawLogs(){
+  $('chips').innerHTML=TYPES.map(t=>`<button class="chip" aria-pressed="${t===FILTER}" data-t="${t}">${t}</button>`).join('');
+  document.querySelectorAll('#chips .chip').forEach(c=>c.onclick=()=>{ FILTER=c.dataset.t; store('logfilter',FILTER); drawLogs(); });
+  const list=LOGLIST.filter(l=>FILTER==='Всички'||l.type===FILTER);
+  $('logrows').innerHTML=list.length?list.map(l=>{ const eng=l.type==='Двигател'&&/\.csv$/i.test(l.name);
+    return `<tr><td>${eng?`<input type="checkbox" data-sel="${esc(l.name)}" ${SEL.has(l.name)?'checked':''} aria-label="избери">`:''}</td>
+    <td><span class="tag">${esc(l.type)}</span></td><td class="n">${dt(l.mtime)}</td><td class="n">${l.dur!=null?mmss(l.dur):''}</td><td class="n">${size(l.size)}</td>
+    <td class="muted">${esc(l.name)}</td>
+    <td><div class="act">${/\.csv$/i.test(l.name)?`<button data-t="${esc(l.name)}">Таблица</button>`:`<button data-o="${esc(l.name)}">Отвори</button>`}${eng?`<button data-g="${esc(l.name)}">Графики</button><button data-a="${esc(l.name)}">Засечи</button>`:''}<button data-d="${esc(l.name)}">Изтегли</button></div></td></tr>`; }).join('')
+    :`<tr><td colspan="7" class="muted" style="padding:18px">Още няма логове${FILTER!=='Всички'?' от този вид':''}.</td></tr>`;
+  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>window.open('/grafiki?log='+encodeURIComponent(b.dataset.g),'_blank'));
+  document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>window.open('/tabela?log='+encodeURIComponent(b.dataset.t),'_blank'));
+  document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>window.open('/logs/'+encodeURIComponent(b.dataset.o),'_blank'));
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ location.href='/logs/'+encodeURIComponent(b.dataset.d)+'?dl=1'; });
+  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{ const r=await api('/api/analyze',{file:b.dataset.a,masa:1800});
+    if(!r.ok) return alert(r.data?.msg||'Не тръгна.'); resetLive(); VIEW='live'; showTab('rec'); poll(true); });
+  document.querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{ c.checked?SEL.add(c.dataset.sel):SEL.delete(c.dataset.sel); $('opensel').disabled=!SEL.size; });
+  $('opensel').disabled=!SEL.size;
+}
+$('opensel').onclick=()=>{ if(SEL.size) window.open('/grafiki?'+[...SEL].map(n=>'log='+encodeURIComponent(n)).join('&'),'_blank'); };
+$('refresh').onclick=loadLogs;
+
+/* ---------- настройки ---------- */
+async function loadSettings(){
+  const r=await api('/api/settings');
+  $('form').innerHTML=(r.data||[]).map(s=>`<div class="field"><label for="s_${s.key}">${esc(s.label)}</label><input id="s_${s.key}" data-k="${s.key}" value="${esc(s.value)}" inputmode="decimal"><div class="h">${esc(s.hint)}</div></div>`).join('');
+  $('savemsg').textContent='';
+}
+$('save').onclick=async()=>{
+  const b={}; document.querySelectorAll('#form input').forEach(i=>b[i.dataset.k]=i.value);
+  const r=await api('/api/settings',b); const m=$('savemsg');
+  m.className='msg '+(r.ok?'ok':'bad'); m.textContent=r.ok?'Запазено. Важи от следващия запис.':(r.data?.msg||'Грешка');
+};
+
+loadModes(); poll(true);
+if(['#logs','#set'].includes(location.hash)) showTab(location.hash.slice(1));
+</script>
+</body>
+</html>

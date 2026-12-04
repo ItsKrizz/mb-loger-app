@@ -1,0 +1,198 @@
+ВСИЧКИ КОЛОНИ
+=============
+[С] = СМЕТНАТО от логера (формула), не идва директно от ECU-то.
+Всичко останало е стойността, която ECU-то/кутията дава (същата като в Xentry).
+
+ДВИГАТЕЛ - ОСНОВНИ (във всички логове на двигателя)
+  time_s               s        време от началото на записа
+  rpm                  1/min    обороти
+  pedal_pct            %        педал на газта
+  speed_kmh            km/h     скорост
+  gear_info            -        предавка от кутията (0 / 255 = смяна или неутрал)
+  gear_calc            -    [С] предавка, сметната от обороти + скорост (NASTROIKI.txt)
+  boost_hPa            hPa абс. буст реален (абсолютен)
+  boost_des_hPa        hPa абс. буст желан
+  boost_rel_bar        bar  [С] буст реален като на манометър (буст - атм.)
+  boost_des_rel_bar    bar  [С] буст желан като на манометър
+  atm_hPa              hPa      атмосферно налягане
+  p1_hPa               hPa      налягане преди турбото (след филтъра)
+  vnt_pct              %        команда към геометрията на турбото (95 = затворена)
+  fuel_mm3_hub         mm3/ход  гориво, което ECU-то иска
+  fuel_real_mm3_hub    mm3/ход [С] + скритото гориво (NASTROIKI.txt)
+  fuel_kgh             kg/h [С] реалното гориво на час
+  rail_bar             bar      рейл реален
+  rail_des_bar         bar      рейл желан
+  meter_unit_pct       %        дозиращ вентил на помпата
+  prv_pct              %        вентил за налягане на рейла
+  air_mg_hub           mg/ход   въздух в цилиндъра според ECU-то
+  air_des_mg_hub       mg/ход   желан въздух (за EGR)
+  maf_kgh              kg/h     MAF сурово
+  maf_norm_kgh         kg/h     MAF нормализиран (коригиран от ECU-то)
+  air_cyl_mg_hub       mg/ход   въздух на цилиндър (ECU)
+  maf_mg_hub_from_kgh  mg/ход [С] суровият MAF в mg на ход
+  maf_norm_mg_hub      mg/ход [С] нормализираният MAF в mg на ход
+  air_sd_mg_hub        mg/ход [С] въздух по физика: буст + T2 + обем (VE 0.92)
+  afr_maf              -    [С] въздух/гориво по суровия MAF
+  lambda_ecu           -    [С] ламбда по въздуха на ECU-то
+  lambda_maf           -    [С] ламбда по суровия MAF (оптимистична)
+  lambda_norm          -    [С] ламбда по нормализирания MAF (реалистична)
+  lambda_sd            -    [С] ламбда по буст + T2 (песимистична)
+  iat_T1_C             °C       въздух на входа (в MAF-а)
+  charge_T2_C          °C       въздух след интеркулера
+  coolant_C            °C       вода
+  oil_temp_C           °C       масло
+  fuel_temp_C          °C       гориво
+  egr_pct              %        EGR клапан
+  throttle_pct         %        дроселна клапа
+  swirl_pct            %        вихрови клапи
+
+  pull                 -        номер на дърпането (само в DVIGATEL_SAMO_DURPANIYA)
+
+МОМЕНТ (drugi\DVIGATEL_MOMENT)
+  nm_driver_wish_raw   Nm       искан момент от педала
+  nm_inner_desired     Nm       желан вътрешен момент
+  nm_inner_actual      Nm       реален вътрешен момент (сметнат)
+  nm_engine_out        Nm       момент на изхода на двигателя (сметнат)
+  nm_limit             Nm       текущо ограничение
+  nm_limit_smallest    Nm       най-малкото ограничение (дим, защити, кутия)
+  nm_gearbox_in        Nm       момент към кутията
+  nm_gearbox_in_max    Nm       максимум, който кутията позволява
+  battery_mV           mV       акумулатор
+
+ЗДРАВЕ (4_DVIGATEL_ZDRAVE)
+  cyl1..4_corr_mm3     mm3      корекция на горивото по цилиндър (дюзи). Празен ход: нормално +/-2
+  cyl1..4_rpm          1/min    обороти по цилиндър
+  thermal_limit_mm3    mm3      колко гориво позволява термичната защита
+  fuel_lph             l/h      разход
+
+АВАНС (2_DVIGATEL_OSNOVEN, drugi\DVIGATEL_PODROBNO и drugi\DVIGATEL_ZA_NASTROIKA)
+  soi_main_deg         °        ЖЕЛАНО начало на основното впръскване (преди ГМТ; посоката да се провери)
+  soi_corr_deg         °        корекция на началото
+  inj_main_us          µs       продължителност на основното впръскване
+  inj_main_deg         °    [С] продължителност в градуси = µs x обороти x 6 / 1 000 000
+  eoi_deg_atdc         °    [С] край на впръскването след ГМТ = продължителност - начало.
+                                 Сметнат от командите на ECU-то, не измерен; реалното горене е с ~3-5° по-късно.
+                                 Ориентир: до ~20-25 при пълна газ е нормално.
+  inj_pilot1/2_us      µs       предвпръсквания
+
+КУТИЯ (5_KUTIQ)
+  program / program_txt         0=S 1=W 2=A 3=M
+  selector / selector_txt       лост: P R N D ...
+  gear_actual -> gear_target    текуща -> целева предавка
+  gear_min / gear_max           позволени предавки
+  engine_nm / engine_nm_conv    момент от двигателя (по CAN)
+  engine_rpm, turbine_rpm, output_rpm, n2_rpm, n3_rpm   обороти
+  tcc_slip_rpm / tcc_status     приплъзване / състояние на блокировката на преобразувателя
+  tcc_pressure_mbar, tcc_duty   налягане и управление на блокировката
+  shift_pressure_mbar, mod_pressure_mbar   налягания
+  kickdown, paddle_plus/minus, lever_plus/minus, ws_button   бутони (1 = натиснат)
+  protect_bit                   кутията е в защита (напр. вдига за да пази двигателя)
+  upshift / downshift           в момента вдига / сваля
+  no_shift_bit, limp_mode       забранена смяна / авариен режим
+  slope                         наклон (сметнат, мащабът да се провери)
+  oil_temp_raw                  температура на маслото, сурово (мащабът да се провери)
+  5_KUTIQ има и: напрежения (*_V), c218_* (кутия -> двигател), c418_* (кутия -> табло), c338_out_rpm
+
+ЗАСИЧАНЕ (6_ZASICHANE)
+  speed_kmh, rpm, pedal_pct, gear_info, boost_hPa, fuel_mm3_hub, vnt_pct, coolant_C
+  slope_raw                     наклон от кутията (сурово)
+
+ДОПЪЛНИТЕЛНИ ГРУПИ
+
+  ТУРБО И ГОРИВО (2_DVIGATEL_OSNOVEN и drugi\DVIGATEL_PODROBNO; q_wish/q_setpoint са и в drugi\DVIGATEL_ZA_NASTROIKA)
+    boost_ctrl_sp_hPa      hPa       желан буст в регулатора
+    boost_ctrl_error_hPa   hPa       разлика желан-реален буст (+ = недостиг)
+    boost_ctrl_act_hPa     hPa       реален буст в регулатора
+    boost_sp_fuel_mm3      mm^3/Hub  гориво, по което се избира желаният буст
+    vnt_out_pct            %         крайна команда към VNT
+    vnt_base_pct           %         VNT основа от картата (feed-forward)
+    vnt_ctrl_out_pct            %         VNT изход на регулатора (основа + корекция, след ограничението)
+    eff_corr                         корекция на к.п.д.
+    q_actual_mm3           mm^3/Hub  гориво - текущо
+    q_wish_mm3             mm^3/Hub  гориво - искано от педала
+    q_raw_air_mm3          mm^3/Hub  гориво - сурово (към въздушната система)
+    q_setpoint_mm3         mm^3/Hub  гориво - след всички ограничения
+    nm_backcalc            Nm        момент, сметнат обратно от горивото
+    nm_limit_now           Nm        текущо ограничение на момента
+    odometer_km            km        километраж
+    q_sp_no_balance_mm3    mm^3/Hub  гориво без изравняването по цилиндри
+    inj_main_us_b          us        продължителност основно впръскване
+    inj_pilot1_us_b        us        продължителност предвпръскване 1
+    glow_state                       състояние на свещите
+    q_limit_pump_mm3       mm^3/Hub  колко гориво позволява помпата (ГНП)
+    nm_pump                Nm        момент, който помпата взима
+
+  ДЮЗИ (4_DVIGATEL_ZDRAVE)
+    fbc_cyl1_mm3           mm^3/Hub  корекция цилиндър 1
+    fbc_cyl2_mm3           mm^3/Hub  корекция цилиндър 2
+    fbc_cyl3_mm3           mm^3/Hub  корекция цилиндър 3
+    fbc_cyl4_mm3           mm^3/Hub  корекция цилиндър 4
+    fbc_cyl5_mm3           mm^3/Hub  корекция цилиндър 5 (OM647/648)
+    fbc_cyl6_mm3           mm^3/Hub  корекция цилиндър 6 (OM648)
+    balance_out_mm3        mm^3/Hub  изравняване на горивото - изход
+    cyl_corr_I_mm3         mm^3/Hub  корекция по цилиндър (интегрална)
+    q_max_allowed_mm3      mm^3/Hub  максимално позволено гориво
+    fuel_density           kg/m^3    плътност на горивото (kg/m3)
+    system_temp_C          °C        температура на горивната система
+    inj_pilot2_us_b        us        предвпръскване 2
+    inj_post1_us           us        следвпръскване 1
+    inj_post2_us           us        следвпръскване 2
+    cylspd1                1/min     обороти цилиндър 1
+    cylspd2                1/min     обороти цилиндър 2
+    cylspd3                1/min     обороти цилиндър 3
+    cylspd4                1/min     обороти цилиндър 4
+    cylspd5                1/min     обороти цилиндър 5
+    cylspd6                1/min     обороти цилиндър 6
+    total_corr                       общ корекционен коефициент
+    cold_chamber_corr_pct  %         корекция за студен цилиндър
+    misfire_status                   прекъсвания (статус)
+    cyl1_err                         грешки цилиндър 1
+    cyl2_err                         грешки цилиндър 2
+    cyl3_err                         грешки цилиндър 3
+    cyl4_err                         грешки цилиндър 4
+    intake_p_filt_hPa      hPa       налягане в колектора (филтрирано)
+
+  КУТИЯ - МОМЕНТ (drugi\DVIGATEL_KUTIQ_MOMENT)
+    egs_nm_reduce          Nm        с колко кутията реже момента
+    gearbox_loss_nm        Nm        загуби в кутията
+    egs_nm_increase        Nm        с колко кутията иска повече момент
+    egs_nm_max             Nm        максимум, който кутията позволява
+    glow_power_pct         %         мощност на свещите
+    gearbox_out_nm         Nm        момент на изхода на кутията
+    drivetrain_req_nm      Nm        искан момент от трансмисията
+    gearbox_in_wish_nm     Nm        искан момент към кутията (педал)
+    drive_max_nm           Nm        максимално възможен момент на изхода
+    gear_ratio                       предавателно число (по ECU)
+    first_gear_launch                потегляне на 1-ва
+
+  ПОМПА / РЕЙЛ (drugi\DVIGATEL_POMPA_RAIL)
+    rail_raw_mV            mV        датчик на рейла (mV)
+    pump_aged_flow         mm3/s     очакван дебит при износена система
+    pump_flow_sp           mm3/s     желан дебит на помпата
+    rail_error_bar         bar       грешка на рейла (bar)
+    prv_cmd_bar            bar       команда към вентила за налягане
+    rail_sp_bar            bar       желан рейл
+    rail_sp_max_bar        bar       максимален желан рейл
+    rail_sp_min_bar        bar       минимален желан рейл
+    meter_duty_sp_pct      %         дозиращ вентил - желан
+    meter_current_mA       mA        дозиращ вентил - реален ток
+    meter_current_sp_mA    mA        дозиращ вентил - желан ток
+    prv_duty_pct           %         вентил за налягане - изход
+    prv_duty_sp_pct        %         вентил за налягане - желан
+    prv_current_mA         mA        вентил за налягане - реален ток
+
+  ТЕМПЕРАТУРИ (drugi\DVIGATEL_TEMPERATURI)
+    cat_temp_model_C       °C        температура на катализатора - МОДЕЛ, не датчик
+    coolant_rise_C         °C        загряване на водата от палене
+    ambient_C              °C        външна температура
+    engine_off_min         min       колко време е стоял изгасен
+    ac_nm                  Nm        момент на климатика
+    idle_stability                   стабилност на празния ход
+    idle_ctrl_nm           Nm        регулатор на празния ход (Nm)
+    oil_level_mm           mm        ниво на маслото (mm)
+    oil_temp_sensor_C      °C        температура масло (датчик за нивото)
+    oil_quality                      качество на маслото
+    gear_limit_hi                    горна граница на предавката
+    gear_limit_lo                    долна граница на предавката
+
+  Числата са сурови от ECU-то. Някои "статус" колони са кодове - важно е кога се променят.

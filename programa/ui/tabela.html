@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Таблица от лог</title>
+<style>
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --panel2:#f6f8fa; --fg:#1b2127; --muted:#5d6975; --line:#d9dfe5; --hl:#e3f1f6;
+  --accent:#0b6f8f; --accent-fg:#ffffff;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,"SFMono-Regular",monospace;
+  --body:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif; color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#101418; --panel:#181d23; --panel2:#1e252c; --fg:#e4e9ee; --muted:#93a0ad; --line:#2a323a; --hl:#1d3540;
+  --accent:#43aed0; --accent-fg:#0d1a20; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#101418; --panel:#181d23; --panel2:#1e252c; --fg:#e4e9ee; --muted:#93a0ad; --line:#2a323a; --hl:#1d3540;
+  --accent:#43aed0; --accent-fg:#0d1a20; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.4 var(--body)}
+body{display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+.top{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.top a{color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap}
+.name{font-weight:700;font-size:16px;word-break:break-all}
+.info{color:var(--muted);font-size:13px}
+.spacer{flex:1}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input[type=search]{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);min-width:220px}
+.btn{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+#scroll{flex:1;overflow:auto;position:relative;background:var(--panel)}
+table{border-collapse:separate;border-spacing:0;table-layout:fixed;font:13px/1 var(--mono);font-variant-numeric:tabular-nums}
+th,td{height:28px;padding:0 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
+thead th{position:sticky;top:0;z-index:2;background:var(--panel2);font:600 12px/1.2 var(--body);height:auto;padding:7px 10px;vertical-align:bottom;cursor:pointer;user-select:none;text-align:right;white-space:normal;word-break:break-word}
+thead th .u{display:block;color:var(--muted);font-weight:500;font-size:11px;margin-top:2px}
+thead tr.st th{top:var(--hh,40px);cursor:default;font:12px/1 var(--mono);height:24px;padding:0 10px;white-space:nowrap;color:var(--muted);background:var(--panel2)}
+thead tr.st th:first-child{color:var(--fg);font-weight:600}
+th:first-child,td:first-child{position:sticky;left:0;z-index:1;background:var(--panel2);text-align:right;font-weight:600}
+thead th:first-child{z-index:3}
+tbody tr:hover td{background:var(--hl)}
+td.t{text-align:center;color:var(--muted)}
+.arrow{color:var(--accent)}
+.drop{margin:40px auto;max-width:560px;border:2px dashed var(--line);border-radius:14px;padding:40px 20px;text-align:center;color:var(--muted);cursor:pointer;background:var(--panel)}
+.drop.over{border-color:var(--accent);color:var(--fg)}
+.hidden{display:none!important}
+.bar{background:var(--panel);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.bar .lbl{color:var(--muted);font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--accent);background:var(--hl);border-radius:999px;padding:3px 6px 3px 10px;font:12px var(--mono)}
+.chip button{border:0;background:none;cursor:pointer;color:var(--muted);font-size:14px;line-height:1;padding:0 4px}
+.cond{display:none;gap:6px;align-items:center;flex-wrap:wrap}
+.cond.on{display:inline-flex}
+.cond select,.cond input{padding:5px 8px;border-radius:7px;border:1px solid var(--line);background:var(--panel2)}
+.cond input{width:90px;font-variant-numeric:tabular-nums}
+.pop{position:fixed;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);width:min(420px,calc(100vw - 32px));max-height:min(70vh,560px);display:flex;flex-direction:column}
+.pop .ph{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap}
+.pop .ph input{flex:1;min-width:140px;padding:6px 9px;border-radius:7px;border:1px solid var(--line);background:var(--panel2)}
+.pop .pl{overflow:auto;padding:6px 4px}
+.pop label{display:flex;gap:8px;align-items:baseline;padding:4px 8px;border-radius:6px;cursor:pointer}
+.pop label:hover{background:var(--hl)}
+.pop label .cn{font:12px var(--mono)}
+.pop label .cd{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.btn.sm{padding:4px 9px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="top">
+  <a href="/#logs">← MB Логер</a>
+  <div>
+    <div class="name" id="name">Таблица</div>
+    <div class="info" id="info">Избери CSV файл</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="ctl">
+    <input type="search" id="q" placeholder="Търси колона (напр. буст, rail, λ)">
+    <button class="btn" id="stats" aria-pressed="false">Мин / средно / макс</button>
+    <button class="btn" id="pick">Друг файл…</button>
+    <input type="file" id="file" accept=".csv,.txt" hidden>
+  </div>
+</div>
+<div class="bar hidden" id="bar">
+  <button class="btn sm" id="colbtn">Колони</button>
+  <span class="lbl" style="margin-left:6px">Условия:</span>
+  <span id="chips" style="display:inline-flex;gap:6px;flex-wrap:wrap"></span>
+  <button class="btn sm" id="addc">+ Условие</button>
+  <span class="cond" id="cond">
+    <select id="cc"></select>
+    <select id="co"><option value="ge">≥</option><option value="le">≤</option><option value="gt">&gt;</option><option value="lt">&lt;</option><option value="eq">=</option><option value="bt">между</option></select>
+    <input id="ca" inputmode="decimal" placeholder="стойност"><input id="cb" inputmode="decimal" placeholder="до" class="hidden">
+    <button class="btn sm" id="cok">Добави</button><button class="btn sm" id="cx">Отказ</button>
+  </span>
+  <button class="btn sm hidden" id="fullth">Пълна газ (педал ≥ 90)</button>
+  <span class="spacer"></span>
+  <span class="lbl" id="shown"></span>
+</div>
+<div class="pop hidden" id="pop" role="dialog" aria-label="Избор на колони">
+  <div class="ph">
+    <input type="search" id="pq" placeholder="Търси колона">
+    <button class="btn sm" id="pall">Всички</button><button class="btn sm" id="pnone">Нито една</button><button class="btn sm" id="pmain">Основни</button>
+  </div>
+  <div class="pl" id="plist"></div>
+</div>
+<div id="scroll">
+  <div class="drop" id="drop" tabindex="0">Пусни CSV файл тук или <u>избери</u><br><small>Всякакъв CSV: двигател, кутия, засичане или от друга програма.</small></div>
+  <table id="tbl" class="hidden"><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table>
+</div>
+<script>
+(function(){ try{ const t=localStorage.getItem('theme'); if(t) document.documentElement.dataset.theme=t; }catch(e){} })();
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let HEAD=[], ROWS=[], NUM=[], ORDER=[], VIS=[], SORT={c:-1,d:0}, DESC={}, ROWH=29;
+let SEL=null, FILT=[];   // избрани колони (имена) и условия {c,op,a,b}
+const MAIN=['rpm','pedal_pct','speed_kmh','gear_info','gear_calc','boost_rel_bar','boost_des_rel_bar','boost_hPa','boost_des_hPa','vnt_pct',
+  'fuel_mm3_hub','fuel_real_mm3_hub','q_wish_mm3','q_setpoint_mm3','rail_bar','rail_des_bar','soi_main_deg','eoi_deg_atdc',
+  'maf_norm_kgh','charge_T2_C','coolant_C','lambda_norm','lambda_sd',
+  'program_txt','selector_txt','gear_actual','gear_target','engine_rpm','turbine_rpm','engine_nm','tcc_slip_rpm','kickdown'];
+function ls(k,v){ try{ if(v===undefined) return JSON.parse(localStorage.getItem(k)||'null'); localStorage.setItem(k,JSON.stringify(v)); }catch(e){ return null; } }
+
+/* описания на колоните от dokumenti/ВСИЧКИ_КОЛОНИ.txt */
+fetch('/api/kolony').then(r=>r.ok?r.json():{}).then(d=>{ DESC=d||{}; if(HEAD.length) render(true); }).catch(()=>{});
+
+function sniff(line){ const c={',':0,';':0,'\t':0}; let q=false; for(const ch of line){ if(ch==='"') q=!q; else if(!q&&ch in c) c[ch]++; } return Object.keys(c).sort((a,b)=>c[b]-c[a])[0]; }
+function parse(text){
+  text=text.replace(/^﻿/,''); const nl=text.indexOf('\n'); const sep=sniff(nl<0?text:text.slice(0,nl));
+  const out=[]; let row=[], f='', q=false;
+  for(let i=0;i<text.length;i++){ const ch=text[i];
+    if(q){ if(ch==='"'){ if(text[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=ch; }
+    else if(ch==='"') q=true;
+    else if(ch===sep){ row.push(f); f=''; }
+    else if(ch==='\n'){ row.push(f.replace(/\r$/,'')); out.push(row); row=[]; f=''; }
+    else f+=ch; }
+  if(f!==''||row.length){ row.push(f.replace(/\r$/,'')); out.push(row); }
+  return out.filter(r=>r.length>1||r[0]!=='');
+}
+function toNum(s){ if(s==null) return null; s=s.trim(); if(s===''||s==='-') return null; const v=Number(s.includes(',')&&!s.includes('.')?s.replace(',','.'):s); return isFinite(v)?v:null; }
+
+function load(name,text){
+  const all=parse(text); if(!all.length){ $('info').textContent='Празен файл'; return; }
+  HEAD=all[0]; ROWS=all.slice(1);
+  NUM=ROWS.map(r=>HEAD.map((_,j)=>toNum(r[j])));
+  SORT={c:-1,d:0};
+  const saved=ls('tbl_cols'); const pres=saved?saved.filter(n=>HEAD.includes(n)):[];
+  SEL=pres.length?new Set(pres):null;
+  FILT=(ls('tbl_filt')||[]).filter(f=>HEAD.includes(f.c));
+  const UP=new URLSearchParams(location.search);   // ?cols=rpm,boost_hPa&f=rpm:ge:2000;pedal_pct:ge:90
+  if(UP.get('cols')) SEL=new Set(UP.get('cols').split(',').filter(n=>HEAD.includes(n)));
+  if(UP.get('f')) FILT=UP.get('f').split(';').map(x=>{ const [c,op,a,b]=x.split(':'); return {c,op,a:+a,b:b!=null?+b:undefined}; }).filter(f=>HEAD.includes(f.c)&&OPS[f.op]);
+  $('bar').classList.remove('hidden'); $('fullth').classList.toggle('hidden',!HEAD.includes('pedal_pct'));
+  fillCondCols(); drawChips(); computeOrder();
+  $('name').textContent=name; document.title='Таблица: '+name;
+  const t0=NUM[0]?.[0], t1=NUM[NUM.length-1]?.[0];
+  const dur=/time/i.test(HEAD[0])&&t0!=null&&t1!=null?(t1-t0)/(/ms/i.test(HEAD[0])?1000:1):null;
+  $('info').textContent=`${ROWS.length} реда · ${HEAD.length} колони`+(dur!=null?` · ${Math.floor(dur/60)}:${String(Math.round(dur%60)).padStart(2,'0')} мин`:'');
+  $('drop').classList.add('hidden'); $('tbl').classList.remove('hidden');
+  render(true);
+}
+
+function widths(){
+  // ширина: най-дългата стойност (моноширинен шрифт) или най-дългата дума от заглавието
+  return VIS.map(j=>{ let v=0; for(let i=0;i<Math.min(ROWS.length,400);i++){ const x=ROWS[i][j]; if(x&&x.length>v) v=x.length; }
+    const hw=Math.max(...HEAD[j].split(/\s+/).map(t=>t.length));
+    return Math.min(Math.max(v*8.2+26, Math.min(hw,26)*8.6+28, 64), j===0?180:240); });
+}
+function stat(j){ let mn=Infinity,mx=-Infinity,s=0,n=0; for(const i of ORDER){ const v=NUM[i][j]; if(v==null) continue; if(v<mn)mn=v; if(v>mx)mx=v; s+=v; n++; } return n?{mn,mx,av:s/n}:null; }
+function f(v){ if(v==null) return ''; const a=Math.abs(v); return a>=1000?v.toFixed(0):a>=100?v.toFixed(1):a>=1?v.toFixed(2):v.toFixed(3); }
+
+function render(full){
+  const q=$('q').value.trim().toLowerCase();
+  VIS=HEAD.map((_,j)=>j).filter(j=>j===0||((!SEL||SEL.has(HEAD[j]))&&(!q||HEAD[j].toLowerCase().includes(q)||(DESC[HEAD[j]]?.d||'').toLowerCase().includes(q))));
+  $('colbtn').textContent=`Колони (${VIS.length-1}/${HEAD.length-1})`;
+  $('shown').textContent=FILT.length?`Показани ${ORDER.length} от ${ROWS.length} реда`:`${ROWS.length} реда`;
+  if(full||render.lastVis!==VIS.join()){
+    render.lastVis=VIS.join();
+    const W=widths(); $('cg').innerHTML=W.map(w=>`<col style="width:${w}px">`).join('');
+    $('tbl').style.width=W.reduce((a,b)=>a+b,0)+'px';
+    let h='<tr class="hd">'+VIS.map(j=>{ const d=DESC[HEAD[j]]; const ar=SORT.c===j?(SORT.d>0?' <span class="arrow">▲</span>':' <span class="arrow">▼</span>'):'';
+      return `<th data-c="${j}" title="${esc(d?(d.u+'  '+d.d):HEAD[j])}">${esc(HEAD[j])}${ar}${d&&d.u&&d.u!=='-'?`<span class="u">${esc(d.u)}</span>`:''}</th>`; }).join('')+'</tr>';
+    if($('stats').getAttribute('aria-pressed')==='true'){
+      const S=VIS.map(j=>j===0?null:stat(j));
+      [['мин','mn'],['средно','av'],['макс','mx']].forEach(([lb,k])=>{ h+='<tr class="st">'+VIS.map((j,i)=>`<th>${i===0?lb:f(S[i]?.[k])}</th>`).join('')+'</tr>'; });
+    }
+    $('th').innerHTML=h;
+    const hd=$('th').querySelector('tr.hd'); document.documentElement.style.setProperty('--hh',hd.offsetHeight+'px');
+    $('th').querySelectorAll('tr.hd th').forEach(th=>th.onclick=()=>sortBy(+th.dataset.c));
+  }
+  rows();
+}
+function rows(){
+  const sc=$('scroll'), head=$('th').offsetHeight;
+  const first=Math.max(0,Math.floor((sc.scrollTop-head)/ROWH)-20), cnt=Math.ceil(sc.clientHeight/ROWH)+40, last=Math.min(ORDER.length,first+cnt);
+  let h=first?`<tr style="height:${first*ROWH}px"><td colspan="${VIS.length}"></td></tr>`:'';
+  for(let k=first;k<last;k++){ const r=ROWS[ORDER[k]], n=NUM[ORDER[k]];
+    h+='<tr>'+VIS.map(j=>`<td${n[j]==null&&r[j]?' class="t"':''}>${esc(r[j]??'')}</td>`).join('')+'</tr>'; }
+  if(last<ORDER.length) h+=`<tr style="height:${(ORDER.length-last)*ROWH}px"><td colspan="${VIS.length}"></td></tr>`;
+  $('tb').innerHTML=h;
+}
+function sortBy(j){
+  SORT.d=SORT.c===j?(SORT.d===1?-1:SORT.d===-1?0:1):1; SORT.c=SORT.d?j:-1;
+  computeOrder(); render(true);
+}
+const OPS={ge:'≥',le:'≤',gt:'>',lt:'<',eq:'=',bt:'между'};
+function test(v,f){ if(v==null) return false; switch(f.op){ case 'ge':return v>=f.a; case 'le':return v<=f.a; case 'gt':return v>f.a; case 'lt':return v<f.a;
+  case 'eq':return Math.abs(v-f.a)<1e-9; case 'bt':return v>=Math.min(f.a,f.b)&&v<=Math.max(f.a,f.b); } return true; }
+function computeOrder(){
+  const F=FILT.map(f=>({...f,j:HEAD.indexOf(f.c)})).filter(f=>f.j>=0);
+  ORDER=[]; for(let i=0;i<ROWS.length;i++){ if(F.every(f=>test(NUM[i][f.j],f))) ORDER.push(i); }
+  const j=SORT.c;
+  if(SORT.d&&j>=0) ORDER.sort((a,b)=>{ const x=NUM[a][j], y=NUM[b][j];
+    if(x==null&&y==null) return String(ROWS[a][j]??'').localeCompare(String(ROWS[b][j]??''))*SORT.d;
+    if(x==null) return 1; if(y==null) return -1; return (x-y)*SORT.d; });
+  $('scroll').scrollTop=0;
+}
+function drawChips(){
+  $('chips').innerHTML=FILT.length?FILT.map((f,i)=>`<span class="chip">${esc(f.c)} ${OPS[f.op]} ${f.op==='bt'?`${f.a} – ${f.b}`:f.a}<button data-x="${i}" aria-label="махни">×</button></span>`).join('')
+    :'<span class="lbl" style="font-weight:400">няма (всички редове)</span>';
+  $('chips').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ FILT.splice(+b.dataset.x,1); filtChanged(); });
+}
+function filtChanged(){ ls('tbl_filt',FILT); drawChips(); computeOrder(); render(true); }
+function fillCondCols(){
+  const num=HEAD.map((h,j)=>j).filter(j=>NUM.slice(0,300).some(r=>r[j]!=null));
+  const pref=['rpm','pedal_pct','fuel_mm3_hub','fuel_real_mm3_hub','boost_rel_bar','speed_kmh','gear_info'];
+  num.sort((a,b)=>{ const pa=pref.indexOf(HEAD[a]), pb=pref.indexOf(HEAD[b]); return (pa<0?99:pa)-(pb<0?99:pb)||a-b; });
+  $('cc').innerHTML=num.map(j=>`<option>${esc(HEAD[j])}</option>`).join('');
+}
+$('addc').onclick=()=>{ $('cond').classList.add('on'); $('addc').classList.add('hidden'); $('ca').focus(); };
+$('cx').onclick=()=>{ $('cond').classList.remove('on'); $('addc').classList.remove('hidden'); };
+$('co').onchange=()=>$('cb').classList.toggle('hidden',$('co').value!=='bt');
+function addCond(){ const a=toNum($('ca').value), b=toNum($('cb').value), op=$('co').value;
+  if(a==null||(op==='bt'&&b==null)){ $('ca').focus(); return; }
+  FILT.push({c:$('cc').value,op,a,b:op==='bt'?b:undefined}); $('ca').value=''; $('cb').value=''; $('cx').onclick(); filtChanged(); }
+$('cok').onclick=addCond; [$('ca'),$('cb')].forEach(i=>i.onkeydown=e=>{ if(e.key==='Enter') addCond(); if(e.key==='Escape') $('cx').onclick(); });
+$('fullth').onclick=()=>{ if(!FILT.some(f=>f.c==='pedal_pct')) FILT.push({c:'pedal_pct',op:'ge',a:90}); filtChanged(); };
+/* избор на колони */
+function drawPop(){
+  const q=$('pq').value.trim().toLowerCase();
+  $('plist').innerHTML=HEAD.map((h,j)=>j).filter(j=>j>0&&(!q||HEAD[j].toLowerCase().includes(q)||(DESC[HEAD[j]]?.d||'').toLowerCase().includes(q)))
+    .map(j=>{ const d=DESC[HEAD[j]]; return `<label><input type="checkbox" data-n="${esc(HEAD[j])}" ${!SEL||SEL.has(HEAD[j])?'checked':''}><span class="cn">${esc(HEAD[j])}</span><span class="cd">${esc(d?((d.u&&d.u!=='-'?d.u+' · ':'')+d.d):'')}</span></label>`; }).join('');
+  $('plist').querySelectorAll('input').forEach(c=>c.onchange=()=>{ if(!SEL) SEL=new Set(HEAD.slice(1)); c.checked?SEL.add(c.dataset.n):SEL.delete(c.dataset.n); selChanged(); });
+}
+function selChanged(){ ls('tbl_cols',SEL?[...SEL]:null); render(true); }
+function setSel(names){ SEL=names?new Set(names):null; selChanged(); drawPop(); }
+$('colbtn').onclick=e=>{ const p=$('pop'); if(!p.classList.contains('hidden')){ p.classList.add('hidden'); return; }
+  const r=$('colbtn').getBoundingClientRect(); p.style.left=Math.max(16,Math.min(r.left,innerWidth-p.offsetWidth-16))+'px'; p.style.top=(r.bottom+6)+'px';
+  p.classList.remove('hidden'); drawPop(); $('pq').focus(); e.stopPropagation(); };
+$('pq').oninput=drawPop;
+$('pall').onclick=()=>setSel(null);
+$('pnone').onclick=()=>setSel([]);
+$('pmain').onclick=()=>setSel(HEAD.filter(h=>MAIN.includes(h)));
+document.addEventListener('click',e=>{ const p=$('pop'); if(!p.classList.contains('hidden')&&!p.contains(e.target)&&e.target!==$('colbtn')) p.classList.add('hidden'); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') $('pop').classList.add('hidden'); });
+function _unused(){
+}
+let raf=0; $('scroll').addEventListener('scroll',()=>{ if(!raf) raf=requestAnimationFrame(()=>{ raf=0; if(ROWS.length) rows(); }); });
+window.addEventListener('resize',()=>{ if(ROWS.length) rows(); });
+$('q').oninput=()=>{ if(ROWS.length) render(false); };
+$('stats').onclick=()=>{ const b=$('stats'); b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true'); if(ROWS.length) render(true); };
+function readFile(fl){ if(!fl) return; const rd=new FileReader(); rd.onload=()=>load(fl.name,rd.result); rd.readAsText(fl); }
+$('pick').onclick=$('drop').onclick=()=>$('file').click();
+$('drop').onkeydown=e=>{ if(e.key==='Enter'||e.key===' ') $('file').click(); };
+$('file').onchange=e=>readFile(e.target.files[0]);
+['dragover','dragenter'].forEach(ev=>document.addEventListener(ev,e=>{ e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave','drop'].forEach(ev=>document.addEventListener(ev,e=>{ e.preventDefault(); $('drop').classList.remove('over'); }));
+document.addEventListener('drop',e=>readFile(e.dataTransfer.files[0]));
+const PR=new URLSearchParams(location.search), lg=PR.get('log');
+if(PR.get('q')) $('q').value=PR.get('q'); if(PR.get('stats')==='1') $('stats').setAttribute('aria-pressed','true');
+if(lg){ $('info').textContent='Зарежда…'; fetch('/logs/'+lg.split('/').map(encodeURIComponent).join('/')).then(r=>{ if(!r.ok) throw 0; return r.text(); })
+  .then(t=>load(lg.split('/').pop(),t)).catch(()=>{ $('info').textContent='Не можах да отворя '+lg; }); }
+</script>
+</body>
+</html>

@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Графики от логера</title>
+<style>
+/* Една колона: панел за файлове и дърпания отгоре, графики по обороти отдолу */
+:root{
+  --bg:#f4f5f7; --panel:#ffffff; --fg:#1d2228; --muted:#5f6b77; --line:#dce1e6; --grid:#e9edf1;
+  --accent:#0d6e8c; --c1:#0d6e8c; --c2:#d0632b; --c3:#5a8f29; --c4:#8a4fb3; --c5:#b8941f; --c6:#c43b5c;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#14181c; --panel:#1b2026; --fg:#e3e8ed; --muted:#9aa6b2; --line:#2b333b; --grid:#252c33;
+  --accent:#4fb3d3; --c1:#4fb3d3; --c2:#f08a50; --c3:#8fc65a; --c4:#b88ae0; --c5:#e2c35a; --c6:#ef7090; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#14181c; --panel:#1b2026; --fg:#e3e8ed; --muted:#9aa6b2; --line:#2b333b; --grid:#252c33;
+  --accent:#4fb3d3; --c1:#4fb3d3; --c2:#f08a50; --c3:#8fc65a; --c4:#b88ae0; --c5:#e2c35a; --c6:#ef7090; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:14px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+main{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:1.4rem;margin:0}
+.muted{color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:18px;text-align:center;cursor:pointer}
+.drop.over{border-color:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,select{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pulls{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.pull{display:flex;gap:10px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:6px;flex-wrap:wrap}
+.pull input{width:18px;height:18px}
+.swatch{width:14px;height:14px;border-radius:3px;display:inline-block;flex:none}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:14px}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
+.chart h2{font-size:.95rem;margin:0 0 4px}
+.chart .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.8rem;color:var(--muted);margin-bottom:4px}
+canvas{width:100%;height:240px;display:block}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;font-size:.82rem;font-variant-numeric:tabular-nums;width:100%}
+th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--panel)}
+th{color:var(--muted);font-weight:600}
+.tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:.8rem;box-shadow:0 2px 8px rgba(0,0,0,.15);display:none;z-index:10;font-family:var(--mono)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Графики от логера</h1>
+    <p class="muted">Пусни един или няколко CSV файла от папка <code>logove</code>. Страницата намира дърпанията (газ над 90%, една предавка) и ги рисува по обороти. Всичко става на този компютър, нищо не се качва никъде.</p>
+  </header>
+
+  <section class="panel">
+    <div class="drop" id="drop" tabindex="0">Пусни CSV файлове тук или <u>избери</u></div>
+    <input type="file" id="file" accept=".csv" multiple hidden>
+    <div class="row" style="margin-top:10px">
+      <label>Праг на газта <select id="thr"><option>80</option><option selected>90</option><option>95</option><option>99</option></select> %</label>
+      <label>Минимална дължина <select id="mindur"><option>1</option><option selected>1.5</option><option>3</option></select> s</label>
+      <button id="clear">Изчисти</button>
+    </div>
+    <div class="pulls" id="pulls"><p class="muted">Още няма заредени логове.</p></div>
+  </section>
+
+  <section class="charts" id="charts"></section>
+
+  <section class="panel">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="font-size:1rem;margin:0">Таблица през 100 оборота (първото избрано дърпане)</h2>
+      <div class="row"><label>Стойности <select id="tmode"><option value="avg" selected>средно ±50 об/мин</option><option value="lin">интерполация</option></select></label><button id="copy">Копирай таблицата</button></div>
+    </div>
+    <div class="tablewrap" id="table"><p class="muted">Избери дърпане.</p></div>
+  </section>
+  <section class="panel">
+    <h2 style="font-size:1rem;margin:0 0 8px">Как са сметнати ламбдите и въздухът</h2>
+    <p class="muted" style="margin:0 0 8px">Колата няма ламбда сонда. Ламбдите са сметнати от логера, ECU-то не ги ползва. Точност около ±0.1–0.15. Сравнявай само ламбди по една и съща формула.</p>
+    <pre style="font-family:var(--mono);font-size:.82rem;white-space:pre-wrap;margin:0;line-height:1.5">λ = въздух (mg/ход) / ( гориво (mm³/ход) × скрито × 0.835 × 14.5 )
+      0.835 = плътност на дизела (mg/mm³)
+      14.5  = стехиометрично съотношение въздух/гориво за дизел
+      скрито = 1 + скрито_гориво_% (от NASTROIKI.txt), пълно от skrito_ot_rail_bar и skrito_ot_mm3 нагоре
+              (Stage 1: от 1300 bar и 35 mm³; под тях расте плавно от 1200 bar / 30 mm³)
+
+λ норм. (реалистична):  въздух = нормализираният MAF на ECU-то
+      mg/ход = kg/h × 1 000 000 / (обороти × 30 × 4 цилиндъра)
+
+λ sd (песимистична):    въздух = по физика, без MAF (speed-density)
+      mg/ход = обем на цилиндъра × плътност × VE × 1 000 000
+      плътност = буст абс. (hPa) × 100 / (287.05 × (T2 + 273.15))
+      обем на цилиндъра = 2148 cc / 4 = 537 cc;  VE (пълнене) = 0.92 (прието)
+
+MAF суров / нормализиран: суровият е сигналът от датчика (Xentry показва mg/ход от него),
+нормализираният е коригиран от ECU-то.</pre>
+  </section>
+  <footer class="muted" style="font-size:.8rem">Направено от Кристиян Арнаудов. Без комерсиална цел. Тествано само на W211 E200 CDI (OM646, EDC16 CR3). Ползваш на свой риск.</footer>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+// ---------- чисти функции (тествани отделно) ----------
+function parseCSV(text){
+  const lines=text.replace(/\r/g,'').split('\n').filter(l=>l.length);
+  if(!lines.length) return {cols:[],rows:[]};
+  const sep=lines[0].includes(';')&&!lines[0].includes(',')?';':',';
+  const cols=lines[0].split(sep).map(s=>s.trim());
+  const rows=[];
+  for(let i=1;i<lines.length;i++){
+    const p=lines[i].split(sep); const o={};
+    for(let j=0;j<cols.length;j++){
+      const v=(p[j]||'').trim().replace(',', '.');
+      o[cols[j]]=v===''?null:(isNaN(+v)?v:+v);
+    }
+    rows.push(o);
+  }
+  return {cols,rows};
+}
+function gearOf(r){ const g=r.gear_info!=null?r.gear_info:(r.gear_actual!=null?r.gear_actual:null); return (g===null||g===0||g===255)?null:Math.round(g); }
+function pedalOf(r){ return r.pedal_pct!=null?r.pedal_pct:(r.pedal_raw!=null?r.pedal_raw:null); }
+function rpmOf(r){ return r.rpm!=null?r.rpm:(r.engine_rpm!=null?r.engine_rpm:null); }
+function detectPulls(rows,thr,minDur){
+  const hasGear=rows.some(r=>r.gear_info!=null||r.gear_actual!=null);
+  const gOf=r=>hasGear?gearOf(r):0;   // стари логове без предавка: само по газта
+  const out=[]; let cur=[];
+  const flush=()=>{ if(cur.length>3){ const d=cur[cur.length-1].time_s-cur[0].time_s; if(d>=minDur) out.push(cur);} cur=[]; };
+  for(const r of rows){
+    const ok=(pedalOf(r)||0)>=thr && gOf(r)!==null && rpmOf(r)!=null;
+    if(ok && cur.length && gOf(r)===gOf(cur[cur.length-1]) && r.time_s-cur[cur.length-1].time_s<0.8) cur.push(r);
+    else { flush(); if(ok) cur=[r]; }
+  }
+  flush();
+  return out;
+}
+function monotonic(seg){ const m=[]; let top=-1; for(const r of seg){ const v=rpmOf(r); if(v>top){m.push(r); top=v;} } return m; }
+function interp(mono,rpm,key){
+  for(let i=0;i<mono.length-1;i++){
+    const a=mono[i],b=mono[i+1], r0=rpmOf(a), r1=rpmOf(b);
+    if(r0<=rpm&&rpm<=r1&&a[key]!=null&&b[key]!=null){ return a[key]+(b[key]-a[key])*(rpm-r0)/(r1-r0||1); }
+  }
+  return null;
+}
+const CYL=4;
+function derived(r){
+  const o=Object.assign({},r);
+  if(r.boost_hPa!=null&&r.atm_hPa!=null){ o.boost_rel=(r.boost_hPa-r.atm_hPa)/1000; if(r.boost_des_hPa!=null) o.boost_des_rel=(r.boost_des_hPa-r.atm_hPa)/1000; }
+  else { if(r.boost_rel_bar!=null) o.boost_rel=r.boost_rel_bar; if(r.boost_des_rel_bar!=null) o.boost_des_rel=r.boost_des_rel_bar; }
+  // kg/h -> mg/ход (на цилиндър): kg/h × 1e6 / (обороти × 30 × цилиндри); OM646 = 4 цил.
+  const rpm=rpmOf(r);
+  if(rpm>0){
+    if(o.maf_mg_hub_from_kgh==null&&r.maf_kgh!=null) o.maf_mg_hub_from_kgh=r.maf_kgh*1e6/(rpm*30*CYL);
+    if(o.maf_norm_mg_hub==null&&r.maf_norm_kgh!=null) o.maf_norm_mg_hub=r.maf_norm_kgh*1e6/(rpm*30*CYL);
+  }
+  return o;
+}
+// средно от всички записи в ±50 об/мин; ако няма запис там -> интерполация
+// само нарастващата част: до най-високите обороти и без записи, паднали с над 100 об/мин (смяна, колебание)
+function rising(seg){ let top=-1,iMax=0; seg.forEach((r,i)=>{ if(rpmOf(r)>top){top=rpmOf(r);iMax=i;} });
+  const out=[]; let run=-1; for(let i=0;i<=iMax;i++){ const v=rpmOf(seg[i]); if(v==null) continue; if(v>=run-100){ out.push(seg[i]); run=Math.max(run,v);} } return out; }
+function binAvg(seg,mono,rpm,key){
+  let s=0,n=0;
+  for(const r of rising(seg)){ const v=rpmOf(r); if(v!=null&&v>=rpm-50&&v<rpm+50&&r[key]!=null){ s+=r[key]; n++; } }
+  return n?s/n:interp(mono,rpm,key);
+}
+if(typeof module!=='undefined') module.exports={binAvg,parseCSV,detectPulls,monotonic,interp,derived,gearOf};
+
+// ---------- страница ----------
+if(typeof document!=='undefined'){
+const CH=[
+  {id:'boost',title:'Буст (bar, като на манометър = абсолютен − атмосферно)',series:[['boost_rel','реален'],['boost_des_rel','желан',true]]},
+  {id:'fuel',title:'Гориво (mm³/ход)',series:[['fuel_mm3_hub','ECU'],['fuel_real_mm3_hub','реално (+скрито)'],['q_wish_mm3','иска педалът',true],['q_setpoint_mm3','след ограниченията',true]]},
+  {id:'lambda',title:'Ламбда (сметната)',series:[['lambda_norm','норм. (реалистична)'],['lambda_sd','по буст (песимистична)',true]]},
+  {id:'vnt',title:'VNT (%)',series:[['vnt_pct','команда'],['vnt_base_pct','основа от картата',true]]},
+  {id:'rail',title:'Рейл (bar)',series:[['rail_bar','реален'],['rail_des_bar','желан',true]]},
+  {id:'air',title:'Въздух MAF (kg/h)',series:[['maf_kgh','суров'],['maf_norm_kgh','нормализиран',true]]},
+  {id:'airmg',title:'Въздух на ход (mg/ход, като в Xentry)',series:[['maf_mg_hub_from_kgh','MAF суров'],['maf_norm_mg_hub','MAF нормализиран',true],['air_sd_mg_hub','по буст + T2 (за λ sd)',true]]},
+  {id:'temp',title:'Температури (°C)',series:[['charge_T2_C','T2 след интеркулера'],['iat_T1_C','T1 вход',true]]},
+  {id:'inj',title:'Впръскване',series:[['soi_main_deg','начало (° преди ГМТ)'],['eoi_deg_atdc','край (° след ГМТ, сметнат)',true],['inj_main_us','продълж. µs / 100',false,0.01]]},
+];
+const DASH=[[],[7,4],[2,3],[10,3,2,3]], MARK=['———','– – –','·······','—·—·'];
+const COLORS=['--c1','--c2','--c3','--c4','--c5','--c6'];
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let LOGS=[]; // {name, rows, pulls:[{seg, sel}]}
+const $=id=>document.getElementById(id);
+
+function addFiles(files){
+  const list=[...files].filter(f=>/\.csv$/i.test(f.name));
+  let left=list.length; if(!left) return;
+  list.forEach(f=>{ const rd=new FileReader(); rd.onload=()=>{ const p=parseCSV(rd.result); LOGS.push({name:f.name,rows:p.rows.map(derived)}); if(--left===0) rebuild(); }; rd.readAsText(f); });
+}
+function rebuild(){
+  const thr=+$('thr').value, md=+$('mindur').value;
+  const box=$('pulls'); box.innerHTML='';
+  let ci=0;
+  LOGS.forEach(L=>{
+    L.pulls=detectPulls(L.rows,thr,md).map(seg=>({seg,sel:false,color:COLORS[(ci++)%COLORS.length]}));
+    const h=document.createElement('div'); h.className='muted'; h.style.marginTop='6px';
+    h.textContent=`${L.name}: ${L.rows.length} реда, дърпания: ${L.pulls.length}`; box.appendChild(h);
+    L.pulls.forEach((P,i)=>{
+      const a=P.seg[0], b=P.seg[P.seg.length-1];
+      const d=document.createElement('label'); d.className='pull';
+      const id=`p_${LOGS.indexOf(L)}_${i}`;
+      d.innerHTML=`<input type="checkbox" id="${id}"><span class="swatch" style="background:var(${P.color})"></span>
+        <b>#${i+1}</b> предавка ${gearOf(a)??'?'} · ${Math.round(rpmOf(a))} → ${Math.round(Math.max(...P.seg.map(rpmOf)))} об/мин · ${(b.time_s-a.time_s).toFixed(1)} s · от ${a.time_s.toFixed(1)} s${atmTxt(P.seg)}`;
+      d.querySelector('input').addEventListener('change',e=>{P.sel=e.target.checked; draw();});
+      box.appendChild(d);
+    });
+  });
+  // избери най-дългото дърпане по подразбиране
+  let best=null; LOGS.forEach(L=>L.pulls.forEach(P=>{ if(!best||P.seg.length>best.seg.length) best=P; }));
+  if(best){ best.sel=true; LOGS.forEach((L,li)=>L.pulls.forEach((P,i)=>{ if(P===best) $(`p_${li}_${i}`).checked=true; })); }
+  if(!LOGS.length) box.innerHTML='<p class="muted">Още няма заредени логове.</p>';
+  draw();
+}
+function atmTxt(seg){ const v=seg.map(r=>r.atm_hPa).filter(x=>x!=null&&x>500); if(!v.length) return '';
+  const avg=v.reduce((p,c)=>p+c,0)/v.length; return ` · атм. ${Math.round(avg)} hPa`; }
+function selected(){ const s=[]; LOGS.forEach(L=>L.pulls.forEach((P,i)=>{ if(P.sel) s.push({L,P,i}); })); return s; }
+
+function draw(){
+  const sel=selected(); const wrap=$('charts'); wrap.innerHTML=''; const todo=[];
+  CH.forEach(C=>{
+    const present=C.series.filter(([k])=>sel.some(S=>S.P.seg.some(r=>r[k]!=null)));
+    if(!present.length) return;
+    const div=document.createElement('div'); div.className='chart';
+    div.innerHTML=`<h2>${C.title}</h2><div class="legend">${present.map(([k,n],i)=>`<span><b style="letter-spacing:-1px">${MARK[i%4]}</b> ${n}</span>`).join('')}</div><canvas></canvas>`;
+    wrap.appendChild(div);
+    todo.push([div.querySelector('canvas'),C,present]);
+  });
+  // рисуваме чак след като всички графики са подредени, иначе първата се мери на цялата ширина
+  todo.forEach(([cv,C,present])=>plot(cv,C,present,sel));
+  table(sel[0]);
+}
+function plot(cv,C,present,sel){
+  const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=cv.clientHeight;
+  cv.width=W*dpr; cv.height=H*dpr; const ctx=cv.getContext('2d'); ctx.scale(dpr,dpr);
+  const pad={l:46,r:10,t:8,b:26};
+  const lines=[];
+  sel.forEach(S=>present.forEach(([k,n,_d,mul],si)=>{
+    const pts=rising(S.P.seg).filter(r=>r[k]!=null&&rpmOf(r)!=null).map(r=>[rpmOf(r),r[k]*(mul||1)]);
+    if(pts.length) lines.push({pts,dash:DASH[si%4],color:css(S.P.color),name:n,src:S});
+  }));
+  if(!lines.length) return;
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  lines.forEach(L=>L.pts.forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}));
+  if(y0===y1){y0-=1;y1+=1;} const yp=(y1-y0)*0.08; y0-=yp; y1+=yp;
+  x0=Math.floor(x0/250)*250; x1=Math.ceil(x1/250)*250;
+  const X=x=>pad.l+(x-x0)/(x1-x0)*(W-pad.l-pad.r), Y=y=>pad.t+(1-(y-y0)/(y1-y0))*(H-pad.t-pad.b);
+  ctx.font='11px system-ui,sans-serif'; ctx.fillStyle=css('--muted'); ctx.strokeStyle=css('--grid'); ctx.lineWidth=1;
+  for(let x=x0;x<=x1;x+=500){ ctx.beginPath(); ctx.moveTo(X(x),pad.t); ctx.lineTo(X(x),H-pad.b); ctx.stroke(); ctx.fillText(String(x),X(x)-12,H-8); }
+  const step=niceStep((y1-y0)/5);
+  for(let y=Math.ceil(y0/step)*step;y<=y1;y+=step){ ctx.beginPath(); ctx.moveTo(pad.l,Y(y)); ctx.lineTo(W-pad.r,Y(y)); ctx.stroke(); ctx.fillText(fmt(y,step),4,Y(y)+4); }
+  lines.forEach(L=>{ ctx.strokeStyle=L.color; ctx.lineWidth=2; ctx.setLineDash(L.dash); ctx.beginPath();
+    L.pts.forEach(([x,y],i)=>{ i?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y)); }); ctx.stroke(); });
+  ctx.setLineDash([]);
+  cv.onmousemove=e=>{ const b=cv.getBoundingClientRect(); const mx=e.clientX-b.left; const xr=x0+(mx-pad.l)/(W-pad.l-pad.r)*(x1-x0);
+    const tip=$('tip'); const parts=[`${Math.round(xr)} об/мин`];
+    lines.forEach(L=>{ let best=null; L.pts.forEach(p=>{ if(!best||Math.abs(p[0]-xr)<Math.abs(best[0]-xr)) best=p; });
+      if(best&&Math.abs(best[0]-xr)<150) parts.push(`${L.name}: ${(+best[1]).toFixed(Math.abs(best[1])<10?2:0)}`); });
+    tip.textContent=parts.join('\n'); tip.style.whiteSpace='pre'; tip.style.display='block'; tip.style.left=(e.clientX+12)+'px'; tip.style.top=(e.clientY+12)+'px'; };
+  cv.onmouseleave=()=>{$('tip').style.display='none';};
+}
+function niceStep(s){ const p=Math.pow(10,Math.floor(Math.log10(s))); const n=s/p; return (n<1.5?1:n<3?2:n<7?5:10)*p; }
+function fmt(v,step){ return step<0.1?v.toFixed(2):step<1?v.toFixed(1):Math.round(v).toString(); }
+
+const TCOLS=[['fuel_mm3_hub','Гориво ECU'],['fuel_real_mm3_hub','Гориво реално'],['maf_kgh','MAF суров kg/h'],['maf_mg_hub_from_kgh','MAF суров mg/ход'],['maf_norm_kgh','MAF норм. kg/h'],['maf_norm_mg_hub','MAF норм. mg/ход'],['air_sd_mg_hub','Въздух по буст mg/ход'],['boost_hPa','Буст абс. mbar'],['boost_des_hPa','Желан абс.'],['atm_hPa','Атм.'],['boost_rel','Буст bar (абс.−атм.)'],['boost_des_rel','Желан bar (желан абс.−атм.)'],['vnt_pct','VNT %'],['rail_bar','Рейл'],['charge_T2_C','T2'],['soi_main_deg','Начало °'],['inj_main_us','Продълж. µs'],['lambda_norm','λ норм.'],['lambda_sd','λ sd']];
+function table(S){
+  const box=$('table'); if(!S){ box.innerHTML='<p class="muted">Избери дърпане.</p>'; return; }
+  const mono=monotonic(S.P.seg); const cols=TCOLS.filter(([k])=>S.P.seg.some(r=>r[k]!=null));
+  const lo=Math.ceil(rpmOf(mono[0])/100)*100, hi=Math.floor(rpmOf(mono[mono.length-1])/100)*100;
+  let h='<table><thead><tr><th>Обороти</th>'+cols.map(c=>`<th>${c[1]}</th>`).join('')+'</tr></thead><tbody>';
+  for(let r=lo;r<=hi;r+=100){ h+=`<tr><td>${r}</td>`+cols.map(([k])=>{ const v=$('tmode').value==='avg'?binAvg(S.P.seg,mono,r,k):interp(mono,r,k); return `<td>${v==null?'':(Math.abs(v)<10?v.toFixed(2):v.toFixed(Math.abs(v)<200?1:0))}</td>`; }).join('')+'</tr>'; }
+  box.innerHTML=h+'</tbody></table><p class="muted" style="margin-top:6px">'+($('tmode').value==='avg'?'Всеки ред е средното от записите в ±50 об/мин около него (изглажда моментни колебания). Ако там няма запис, стойността е интерполирана между съседните.':'Стойностите между записите са интерполирани по права линия.')+' Буст bar = абсолютният (или желаният абсолютен) минус атмосферното от същия запис. ECU-то цели абсолютно налягане, затова при по-ниско атмосферно (по-високо място) желаният в bar е по-голям.</p>';
+}
+$('drop').onclick=()=>$('file').click();
+$('drop').onkeydown=e=>{ if(e.key==='Enter'||e.key===' ') $('file').click(); };
+$('file').onchange=e=>addFiles(e.target.files);
+['dragover','dragenter'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('over');}));
+['dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('over');}));
+$('drop').addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+$('tmode').onchange=()=>table(selected()[0]); $('thr').onchange=rebuild; $('mindur').onchange=rebuild;
+$('clear').onclick=()=>{LOGS=[];rebuild();};
+$('copy').onclick=()=>{ const t=$('table').querySelector('table'); if(!t) return; const txt=[...t.rows].map(r=>[...r.cells].map(c=>c.textContent).join('\t')).join('\n');
+  navigator.clipboard.writeText(txt).then(()=>{$('copy').textContent='Копирано';setTimeout(()=>$('copy').textContent='Копирай таблицата',1500);}).catch(()=>{ const rg=document.createRange(); rg.selectNode(t); getSelection().removeAllRanges(); getSelection().addRange(rg); }); };
+window.addEventListener('resize',()=>draw());
+}
+</script>
+</body>
+</html>

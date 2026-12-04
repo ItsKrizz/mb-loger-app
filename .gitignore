@@ -1,0 +1,9 @@
+# записаните логове не се качват
+logove/*
+!logove/.gitkeep
+*.csv
+# лични / системни
+MB_Loger_PROBA.command
+.DS_Store
+__pycache__/
+*.pyc
