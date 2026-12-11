@@ -61,6 +61,7 @@ th{color:var(--muted);font-weight:600}
     <div class="row" style="margin-top:10px">
       <label>Праг на газта <select id="thr"><option>80</option><option selected>90</option><option>95</option><option>99</option></select> %</label>
       <label>Минимална дължина <select id="mindur"><option>1</option><option selected>1.5</option><option>3</option></select> s</label>
+      <span id="skr" class="row" style="gap:6px"></span>
       <button id="clear">Изчисти</button>
     </div>
     <div class="pulls" id="pulls"><p class="muted">Още няма заредени логове.</p></div>
@@ -83,6 +84,9 @@ th{color:var(--muted);font-weight:600}
       14.5  = стехиометрично съотношение въздух/гориво за дизел
       скрито = 1 + скрито_гориво_% (от NASTROIKI.txt), пълно от skrito_ot_rail_bar и skrito_ot_mm3 нагоре
               (Stage 1: от 1300 bar и 35 mm³; под тях расте плавно от 1200 bar / 30 mm³)
+              Тук може да се смени от „Продължителност“ горе: „както в лога“ = както е записано,
+              „непроменена“ = без скрито (сток или ремап без пипане на продължителността),
+              „променена“ = свои % и прагове. Преизчисляват се реалното гориво, kg/h и ламбдите.
 
 λ норм. (реалистична):  въздух = нормализираният MAF на ECU-то
       mg/ход = kg/h × 1 000 000 / (обороти × 30 × 4 цилиндъра)
@@ -99,6 +103,79 @@ MAF суров / нормализиран: суровият е сигналът 
 </main>
 <div class="tip" id="tip"></div>
 
+<script>
+// Скрито гориво: някои ремапове вдигат картите за продължителност на впръскването,
+// без това да се вижда в горивото на ECU-то (fuel_mm3_hub). Логерът го смята по NASTROIKI.txt
+// (skrito_gorivo_pct, skrito_ot_rail_bar, skrito_ot_mm3). Тук може да се смени при прегледа:
+//   "log"    - стойностите както са записани в лога (нищо не се преизчислява)
+//   "none"   - продължителността не е пипана: реално гориво = гориво на ECU-то
+//   "custom" - пипана: +pct %, пълно от rail bar и mm3 нагоре, под тях расте плавно (100 bar / 5 mm3)
+(function (g) {
+  const KEY = 'skrito';
+  const DEF = { mode: 'log', pct: 5, rail: 1300, mm3: 35 };
+
+  function get() {
+    try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); }
+    catch (e) { return Object.assign({}, DEF); }
+  }
+  function set(c) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (e) {} }
+
+  // същата формула като hidden_factor() в mb_logger.py
+  function factor(c, q, rail) {
+    if (!c || c.mode === 'none') return 1;
+    const kr = Math.min(Math.max(((rail || 0) - (c.rail - 100)) / 100, 0), 1);
+    const kq = Math.min(Math.max(((q || 0) - (c.mm3 - 5)) / 5, 0), 1);
+    return 1 + c.pct / 100 * kr * kq;
+  }
+  function lam(air, q, f) { return (air > 0 && q >= 1) ? air / (q * f * 0.835 * 14.5) : null; }
+
+  const LAMBDA_AIR = { lambda_ecu: 'air_mg_hub', lambda_maf: 'maf_mg_hub_from_kgh',
+                       lambda_norm: 'maf_norm_mg_hub', lambda_sd: 'air_sd_mg_hub' };
+  const OUT = ['fuel_real_mm3_hub', 'fuel_kgh', 'afr_maf'].concat(Object.keys(LAMBDA_AIR));
+
+  // r: ред с числа; връща нов ред с преизчислени колони (при mode "log" връща същия ред)
+  function apply(r, c, cyl) {
+    if (!c || c.mode === 'log' || r.fuel_mm3_hub == null) return r;
+    const o = Object.assign({}, r), q = r.fuel_mm3_hub, f = factor(c, q, r.rail_bar);
+    const rpm = r.rpm != null ? r.rpm : r.engine_rpm;
+    o.fuel_real_mm3_hub = q * f;
+    if (rpm > 0) {
+      o.fuel_kgh = o.fuel_real_mm3_hub * 0.835 * rpm * 30 * (cyl || 4) / 1e6;
+      if (r.maf_kgh != null && o.fuel_kgh > 0.3) o.afr_maf = r.maf_kgh / o.fuel_kgh;
+    }
+    for (const k in LAMBDA_AIR) { const a = r[LAMBDA_AIR[k]]; if (a != null) o[k] = lam(a, q, f); }
+    return o;
+  }
+
+  // контрола: <select> + полета; onChange(c) се вика при всяка промяна
+  function panel(box, onChange) {
+    const c = get();
+    box.innerHTML =
+      '<label title="Ремапът вдигнал ли е картите за продължителност на впръскването (скрито гориво)?">Продължителност ' +
+      '<select data-k="mode">' +
+      '<option value="log">както в лога</option>' +
+      '<option value="none">непроменена (0%)</option>' +
+      '<option value="custom">променена</option></select></label>' +
+      '<span data-k="more"> +<input data-k="pct" inputmode="decimal" size="3">% от ' +
+      '<input data-k="rail" inputmode="decimal" size="5"> bar и ' +
+      '<input data-k="mm3" inputmode="decimal" size="3"> mm³</span>';
+    const el = k => box.querySelector('[data-k="' + k + '"]');
+    el('mode').value = c.mode; el('pct').value = c.pct; el('rail').value = c.rail; el('mm3').value = c.mm3;
+    const sync = () => { el('more').style.display = el('mode').value === 'custom' ? '' : 'none'; };
+    const read = () => {
+      const n = (k, d) => { const v = Number(String(el(k).value).replace(',', '.')); return isFinite(v) ? v : d; };
+      const nc = { mode: el('mode').value, pct: n('pct', DEF.pct), rail: n('rail', DEF.rail), mm3: n('mm3', DEF.mm3) };
+      set(nc); sync(); onChange(nc);
+    };
+    box.querySelectorAll('select,input').forEach(x => { x.addEventListener('change', read); });
+    sync();
+    return c;
+  }
+
+  const api = { get, set, factor, apply, panel, OUT };
+  if (typeof module !== 'undefined') module.exports = api; else g.SKRITO = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
 <script>
 // ---------- чисти функции (тествани отделно) ----------
 function parseCSV(text){
@@ -187,8 +264,10 @@ const $=id=>document.getElementById(id);
 function addFiles(files){
   const list=[...files].filter(f=>/\.csv$/i.test(f.name));
   let left=list.length; if(!left) return;
-  list.forEach(f=>{ const rd=new FileReader(); rd.onload=()=>{ const p=parseCSV(rd.result); LOGS.push({name:f.name,rows:p.rows.map(derived)}); if(--left===0) rebuild(); }; rd.readAsText(f); });
+  list.forEach(f=>{ const rd=new FileReader(); rd.onload=()=>{ const p=parseCSV(rd.result); LOGS.push({name:f.name,raw:p.rows.map(derived)}); applySkr(); if(--left===0) rebuild(); }; rd.readAsText(f); });
 }
+let SKR=null;
+function applySkr(){ LOGS.forEach(L=>{ L.rows=L.raw.map(r=>SKRITO.apply(r,SKR,CYL)); }); }
 function rebuild(){
   const thr=+$('thr').value, md=+$('mindur').value;
   const box=$('pulls'); box.innerHTML='';
@@ -280,6 +359,9 @@ $('file').onchange=e=>addFiles(e.target.files);
 $('drop').addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 $('tmode').onchange=()=>table(selected()[0]); $('thr').onchange=rebuild; $('mindur').onchange=rebuild;
 $('clear').onclick=()=>{LOGS=[];rebuild();};
+function reSkr(){ const keep=LOGS.map(L=>(L.pulls||[]).map(P=>P.sel)); applySkr(); rebuild();
+  if(keep.some(a=>a.length)){ LOGS.forEach((L,li)=>L.pulls.forEach((P,i)=>{ P.sel=!!(keep[li]&&keep[li][i]); const cb=$(`p_${li}_${i}`); if(cb) cb.checked=P.sel; })); draw(); } }
+SKR=SKRITO.panel($('skr'),c=>{ SKR=c; reSkr(); });
 $('copy').onclick=()=>{ const t=$('table').querySelector('table'); if(!t) return; const txt=[...t.rows].map(r=>[...r.cells].map(c=>c.textContent).join('\t')).join('\n');
   navigator.clipboard.writeText(txt).then(()=>{$('copy').textContent='Копирано';setTimeout(()=>$('copy').textContent='Копирай таблицата',1500);}).catch(()=>{ const rg=document.createRange(); rg.selectNode(t); getSelection().removeAllRanges(); getSelection().addRange(rg); }); };
 window.addEventListener('resize',()=>draw());
