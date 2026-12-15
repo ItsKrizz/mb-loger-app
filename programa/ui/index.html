@@ -152,6 +152,8 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center}
         <summary>Други режими</summary>
         <div class="cards" id="othermodes" style="margin-top:10px"></div>
       </details>
+      <h2>ML320 CDI (W164)</h2>
+      <div class="cards" id="mlmodes"></div>
       <h2>Проба без кола</h2>
       <div class="cards" id="demomodes"></div>
     </div>
@@ -251,6 +253,7 @@ async function loadModes(){
   const card=(m,i,small)=>`<div class="card${small?' small':''}"><h3>${i!=null?`<span class="num">${i}</span>`:''}${esc(m.title)}${m.rate?` <span class="badge">${esc(m.rate)}</span>`:''}</h3><p>${esc(m.desc)}</p><div><button class="btn${small?' sec':''}" data-start="${m.id}">Старт</button></div></div>`;
   $('mainmodes').innerHTML=MODES.filter(m=>m.group==='main').map((m,i)=>card(m,i+1,false)).join('');
   $('othermodes').innerHTML=MODES.filter(m=>m.group==='other').map(m=>card(m,null,true)).join('');
+  $('mlmodes').innerHTML=MODES.filter(m=>m.group==='ml').map(m=>card(m,null,true)).join('');
   $('demomodes').innerHTML=MODES.filter(m=>m.group==='demo').map(m=>card(m,null,true)).join('');
   document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>startMode(b.dataset.start));
 }
@@ -314,6 +317,43 @@ const TILES={
     {l:'Буква на таблото', k:'c418_prog_txt'},
     {l:'Наклон', k:'slope', d:3},
   ],
+  ml_engine:[
+    {l:'Обороти', k:'rpm', d:0, big:1},
+    {l:'Скорост', k:'speed_kmh', d:0, u:'км/ч', big:1},
+    {l:'Педал', k:'pedal_pct', d:0, u:'%', big:1},
+    {l:'Буст реален / желан', f:r=>boost(r,'boost_hPa'), f2:r=>boost(r,'boost_des_hPa'), d:2, u:'bar', need:['boost_hPa']},
+    {l:'VNT', k:'vnt_pct', d:0, u:'%'},
+    {l:'P3 газове / буст', k:'p3_hPa', k2:'boost_hPa', d:0, u:'hPa', s:r=>r.p3_p2_ratio!=null?`P3/P2 = ${r.p3_p2_ratio.toFixed(2)}`:''},
+    {l:'Гориво', k:'fuel_mm3_hub', d:1, u:'mm³'},
+    {l:'Въздух реален / желан', k:'air_mg_hub', k2:'air_des_mg_hub', d:0, u:'mg'},
+    {l:'Рейл реален / желан', k:'rail_bar', k2:'rail_des_bar', d:0, u:'bar'},
+    {l:'λ (ECU)', f:r=>lam(r.lambda_ecu), d:2, need:['lambda_ecu'], warn:v=>v>0&&v<1.1?'bad':v>0&&v<1.2?'warn':''},
+    {l:'T2 след турбото', k:'charge_T2_C', d:0, u:'°C', warn:v=>v>=70?'bad':v>=55?'warn':''},
+    {l:'Охл. течност', k:'coolant_C', d:0, u:'°C'},
+    {l:'Масло', k:'oil_temp_C', d:0, u:'°C'},
+    {l:'Масло ниво / качество', k:'oil_level_mm', k2:'oil_quality', d:1},
+    {l:'Газове пред / след кат.', k:'egt_pre_cat_C', k2:'egt_post_cat_C', d:0, u:'°C'},
+    {l:'MAF 1+2', k:'maf_kgh', d:0, u:'kg/h'},
+    {l:'Дюзи 1–6', f:r=>[1,2,3,4,5,6].map(i=>r['fbc_'+i+'_mm3']).every(v=>v==null)?null:'', s:r=>[1,2,3,4,5,6].map(i=>{const v=r['fbc_'+i+'_mm3'];return v==null?'–':(v>=0?'+':'')+v.toFixed(2);}).join('  '), need:['fbc_1_mm3']},
+    {l:'Акумулатор', k:'battery_V', d:1, u:'V'},
+  ],
+  ml_egs:[
+    {l:'Лост', k:'selector_txt', big:1},
+    {l:'Предавка', k:'gear_txt', k2:'gear_target_txt', sep:' → ', big:1, need:['gear_txt']},
+    {l:'Масло в кутията', k:'atf_temp_C', d:0, u:'°C', big:1},
+    {l:'Двигател / турбина', k:'engine_rpm', k2:'turbine_rpm', d:0},
+    {l:'Приплъзване преобр.', k:'conv_slip_rpm', d:0},
+    {l:'Блокировка', k:'tcc_txt', s:r=>r.tcc_slip_rpm!=null?`плъзгане ${r.tcc_slip_rpm}`:''},
+    {l:'Работно налягане', k:'p_work_mbar', d:0, u:'mbar'},
+    {l:'B3 / K1', k:'p_B3_mbar', k2:'p_K1_mbar', d:0, u:'mbar'},
+    {l:'B1 / B2', k:'p_B1_mbar', k2:'p_B2_mbar', d:0, u:'mbar'},
+    {l:'K2 / K3', k:'p_K2_mbar', k2:'p_K3_mbar', d:0, u:'mbar'},
+    {l:'Блокировка налягане', k:'p_tcc_mbar', d:0, u:'mbar'},
+    {l:'Момент / след преобр.', k:'engine_nm', k2:'engine_nm_conv', d:0, u:'Nm'},
+    {l:'Изход', k:'output_rpm', d:0},
+    {l:'Скорост', k:'speed_rear_kmh', d:0, u:'км/ч'},
+    {l:'Програма', k:'program_txt'},
+  ],
   drag:[
     {l:'Скорост', k:'speed_kmh', d:1, u:'км/ч', big:1},
     {l:'Обороти', k:'rpm', d:0, big:1},
@@ -332,6 +372,10 @@ const CHARTS={
   egs:[{t:'Обороти', s:[{f:r=>r.engine_rpm,n:'двигател',c:'--s1'},{f:r=>r.turbine_rpm,n:'турбина',c:'--s2',dash:1}]},
        {t:'Предавка', s:[{f:r=>r.gear_actual,n:'текуща',c:'--s1'},{f:r=>r.gear_target,n:'целева',c:'--s2',dash:1}]}],
   drag:[{t:'Скорост, км/ч', s:[{f:r=>r.speed_kmh,n:'скорост',c:'--s1'}]}],
+  ml_engine:[{t:'Буст, bar', s:[{f:r=>boost(r,'boost_hPa'),n:'реален',c:'--s1'},{f:r=>boost(r,'boost_des_hPa'),n:'желан',c:'--s2',dash:1}]},
+             {t:'P3 газове и буст, hPa', s:[{f:r=>r.p3_hPa,n:'P3',c:'--s3'},{f:r=>r.boost_hPa,n:'буст',c:'--s1',dash:1}]}],
+  ml_egs:[{t:'Обороти', s:[{f:r=>r.engine_rpm,n:'двигател',c:'--s1'},{f:r=>r.turbine_rpm,n:'турбина',c:'--s2',dash:1}]},
+          {t:'Налягане, mbar', s:[{f:r=>r.p_work_mbar,n:'работно',c:'--s1'},{f:r=>r.p_B3_mbar,n:'B3',c:'--s3',dash:1}]}],
 };
 function lam(v){ return v==null?null:v>9?'>9':v; }
 let DOCS={}; fetch('/api/kolony').then(r=>r.json()).then(d=>DOCS=d||{}).catch(()=>{});

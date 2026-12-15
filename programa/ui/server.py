@@ -74,6 +74,15 @@ MODES = [
          desc="Кутия без CAN данните към двигателя/таблото (по-бързо)."),
     dict(id="kutiq_adaptacii", group="other", title="Кутия адаптации", kind="check", script="egs_logger.py", args=["--adapt"],
          desc="Чете адаптациите веднъж в .txt файл."),
+    # ML320 CDI W164 (OM642 + 722.9)
+    dict(id="ml_dvigatel", group="ml", title="ML двигател", kind="ml_engine", script="ml_logger.py", args=[],
+         desc="Буст реален/желан, VNT, налягане на газовете P3 (пред турбото), рейл, гориво, въздух, T2, масло, ламбда."),
+    dict(id="ml_dyuzi", group="ml", title="ML дюзи", kind="ml_engine", script="ml_logger.py", args=["--dyuzi"],
+         desc="Като двигателя + корекциите на 6-те дюзи (21 06). Празен ход на загрял двигател, после спокойно каране."),
+    dict(id="ml_kutiq", group="ml", title="ML кутия 722.9", kind="ml_egs", script="ml_logger.py", args=["--kutiq"],
+         desc="Лост, предавка, обороти двигател/турбина, приплъзване, температура на маслото, наляганията K1/B1/B3/K2/K3/B2, работно, блокировка."),
+    dict(id="ml_zadna", group="ml", title="ML студен старт – задна", kind="ml_egs", script="ml_logger.py", args=["--kutiq"],
+         desc="За проблема със задната: пусни СТУДЕН, P → R и задръж 10 s на спирачка, после D, пак R. Гледаме работното налягане и B3 спрямо температурата."),
     dict(id="demo", group="demo", title="Демо (без кола)", kind="engine", script="ui/demo_replay.py", args=[],
          desc="Повтаря стар лог, все едно колата е закачена. За проба у дома - не говори с адаптера."),
 ]
