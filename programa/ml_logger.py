@@ -114,6 +114,12 @@ G_2133 = [
     ("p_work_mbar",     14, 0, 16, 1.0, 0.0, 0),
     ("p_tcc_mbar",      16, 0, 16, 1.0, 0.0, 0),
 ]
+# 21 34: при VGS1/2 маслото е байт 12 (-50), при VGS3 байт 11-12 x0.1 - пишем и двете, ще видим коя е правдоподобна
+G_2134 = [
+    ("battery_tcu_V",    2, 0, 16, 0.025, 0.0, 0),
+    ("atf_temp34_C",    12, 0, 8,  1.0, -50.0, 0),
+    ("atf_temp34_vgs3_C", 11, 0, 16, 0.1, 0.0, 0),
+]
 GEAR = {0: "N", 1: "1", 2: "2", 3: "3", 4: "4", 5: "5", 6: "6", 7: "7", 10: "R3", 11: "R1", 12: "R2", 13: "P", 14: "без момент", 15: "-"}
 SELECTOR = {0: "init", 7: "D", 8: "N", 9: "R", 10: "P", 11: "N-D", 12: "R-N", 13: "P-R", 99: "-", 101: "+", 255: "-"}
 PROGRAM = {0: "S", 1: "C", 2: "A", 3: "M"}
@@ -228,7 +234,7 @@ def main():
     args = ap.parse_args()
 
     if args.kutiq:
-        blocks = [(0x30, G_2130), (0x31, G_2131), (0x33, G_2133)]
+        blocks = [(0x30, G_2130), (0x31, G_2131), (0x33, G_2133), (0x34, G_2134)]
         req, resp, prefix, name = 0x7E1, 0x7E9, "ml_kutiq", "Кутията"
         derived = ["conv_slip_rpm", "gear_txt", "gear_target_txt", "selector_txt", "program_txt", "tcc_txt"]
         derive = derive_gearbox
@@ -251,28 +257,48 @@ def main():
     j = Conn(dll, req, resp)
     j.open()
     session = False
+    NEG = {0x10: "общ отказ", 0x11: "услугата не се поддържа", 0x12: "блокът не се поддържа", 0x22: "условията не са изпълнени",
+           0x31: "извън обхват", 0x33: "иска достъп (security)", 0x78: "чака", 0x80: "не в тази сесия"}
+
+    def probe():
+        ok = []
+        for blk, defs in blocks:
+            try:
+                s, b = j.request_raw([0x21, blk], 500)
+            except Exception as e:
+                s, b = "err", str(e)
+            if s == "ok" and b[:2] == bytes([0x61, blk]):
+                print(f"  21 {blk:02X}: OK, дължина {len(b)}")
+                ok.append((blk, defs))
+            else:
+                txt = f"{s} 0x{b:02X} ({NEG.get(b, '?')})" if s == "neg" else f"{s} {b if b is not None else ''}"
+                print(f"  21 {blk:02X}: {txt}")
+        return ok
+
     try:
-        st, body = j.request_raw([0x21, first])
-        if st != "ok":
-            print(f"21 {first:02X} без сесия: {st} {body if st == 'neg' else ''} -> пробвам сесия 10 92")
-            s2, b2 = j.request_raw([0x10, 0x92])
-            if s2 != "ok":
-                s2, b2 = j.request_raw([0x10, 0x81])
-            print("Сесия:", s2, b2.hex() if s2 == "ok" else b2)
-            session = s2 == "ok"
-            st, body = j.request_raw([0x21, first])
-        if st != "ok":
-            sys.exit(f"{name} не отговаря на 21 {first:02X} ({st} {body}). Контакт ON? Star/Xentry затворен?"
-                     + (" Пробвай друг адрес с --req/--resp." if args.kutiq else ""))
-        print(f"21 {first:02X} OK, дължина", len(body))
-        for blk, defs in blocks[1:]:
-            s, b = j.request_raw([0x21, blk])
-            print(f"21 {blk:02X}:", f"OK, дължина {len(b)}" if s == "ok" else f"{s} {b}")
+        print("Проба без сесия:")
+        good = probe()
+        if not good:
+            for sess in (0x92, 0x81):
+                s2, b2 = j.request_raw([0x10, sess], 500)
+                print(f"Сесия 10 {sess:02X}:", s2, b2.hex() if s2 == "ok" else (f"0x{b2:02X} ({NEG.get(b2, '?')})" if s2 == "neg" else b2))
+                if s2 == "ok":
+                    session = True
+                    print("Проба със сесия:")
+                    good = probe()
+                    if good:
+                        break
+        if not good:
+            sys.exit(f"{name} ({req:03X}/{resp:03X}) не отговаря на нито един блок. Контакт ON? Star/Xentry затворен? "
+                     "Прати ми редовете отгоре.")
+        blocks = good
+        first = blocks[0][0]
+        print("Ще чета:", " ".join(f"21 {b:02X}" for b, _ in blocks))
 
         fname = args.out or datetime.datetime.now().strftime(prefix + "_%Y%m%d_%H%M%S.csv")
         cols = ["time_s"] + [d[0] for _, defs in blocks for d in defs] + derived
         t0 = time.time(); last_tp = time.time()
-        with open(fname, "w", newline="") as fh:
+        with open(fname, "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
             w.writeheader()
             print(f"Записвам в {fname}. Ctrl+C за край.")

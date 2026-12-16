@@ -340,7 +340,7 @@ const TILES={
   ml_egs:[
     {l:'Лост', k:'selector_txt', big:1},
     {l:'Предавка', k:'gear_txt', k2:'gear_target_txt', sep:' → ', big:1, need:['gear_txt']},
-    {l:'Масло в кутията', k:'atf_temp_C', d:0, u:'°C', big:1},
+    {l:'Масло в кутията', f:r=>r.atf_temp_C??r.atf_temp34_C, d:0, u:'°C', big:1, need:['atf_temp_C','atf_temp34_C'], s:r=>r.atf_temp34_vgs3_C!=null?`21 34: ${r.atf_temp34_C??'–'} / VGS3 ${r.atf_temp34_vgs3_C}`:''},
     {l:'Двигател / турбина', k:'engine_rpm', k2:'turbine_rpm', d:0},
     {l:'Приплъзване преобр.', k:'conv_slip_rpm', d:0},
     {l:'Блокировка', k:'tcc_txt', s:r=>r.tcc_slip_rpm!=null?`плъзгане ${r.tcc_slip_rpm}`:''},
