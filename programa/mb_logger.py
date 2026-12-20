@@ -270,6 +270,10 @@ def main():
     ap.add_argument("--burzo", action="store_true",
                     help="по-бързо: бавните блокове (скорост/предавка, аванс, допълнителните) се четат по-рядко; "
                          "между прочитанията се записва последната им стойност. Колоните са същите.")
+    ap.add_argument("--blok", action="append", default=[],
+                    help="допълнителен блок 21 xx (hex, напр. 44), може няколко; ползва се от режим „Моя“")
+    ap.add_argument("--koloni", default="",
+                    help="само тези колони в CSV, в този ред (запетаи), напр. rpm,boost_rel_bar,lambda_maf")
     ap.add_argument("--out")
     args = ap.parse_args()
     extra_blocks = []
@@ -283,6 +287,21 @@ def main():
         for blk in cr3_extra.GROUPS[g]:
             if blk not in [b for b, _ in extra_blocks]:
                 extra_blocks.append((blk, cr3_extra.BLOCKS[blk]))
+
+    known = dict(NM_BLOCKS + HEALTH_BLOCKS + INJ_BLOCKS)
+    if cr3_extra:
+        known.update(cr3_extra.BLOCKS)
+    for x in args.blok:
+        try:
+            blk = int(x, 16)
+        except ValueError:
+            sys.exit(f"Непознат блок {x} (трябва hex, напр. 44).")
+        if blk in (0x03, 0x05, 0x13):
+            continue                      # тези се четат винаги (21 13 освен с --no-maf)
+        if blk not in known:
+            sys.exit(f"Блок 21 {blk:02X} не е описан в логера.")
+        if blk not in [b for b, _ in extra_blocks]:
+            extra_blocks.append((blk, known[blk]))
 
     dlls = find_j2534_dlls()
     dll = args.dll or (dlls[0][1] if dlls else None)
@@ -319,6 +338,15 @@ def main():
             cols = [c for c in KRATKO_COLS if c in cols]
         elif args.min:
             cols = [c for c in MIN_COLS if c in cols]
+        if args.koloni:                  # режим „Моя“: точно избраните колони, в избрания ред
+            want = [c.strip() for c in args.koloni.split(",") if c.strip()]
+            pool = set(cols) | {"inj_main_deg", "eoi_deg_atdc", "gear_calc"}
+            miss = [c for c in want if c not in pool]
+            if miss:
+                print("[!] Тези колони ги няма и ги пропускам:", ", ".join(miss))
+            cols = ["time_s"] + [c for c in want if c in pool and c != "time_s"]
+            if len(cols) == 1:
+                sys.exit("Не е избрана нито една колона, която логерът може да чете.")
         if args.pulls:
             cols = cols[:1] + ["pull"] + cols[1:]
             print(f"Режим ДЪРПАНИЯ: записва при педал >= {args.trig:.0f}%, {args.pre:.0f} s преди и {args.post:.0f} s след.")

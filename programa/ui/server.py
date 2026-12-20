@@ -39,6 +39,8 @@ MODES = [
     # основни (същите като .bat файловете 1..6)
     dict(id="proverka", group="main", title="Проверка", kind="check", script="obd_logger.py", args=["--list"],
          desc="Вижда ли Python адаптера (Scanmatik). Пусни първо това, ако нещо не тръгва."),
+    dict(id="razpoznai", group="main", title="Разпознай колата", kind="check", script="razpoznai.py", args=[],
+         desc="Чете 21 03 от двигателя и казва дали е CR3 (E-класа: OM646/647/648) или CR4 (ML: OM642) и кои режими да ползваш. Само чете."),
     dict(id="osnoven", group="main", title="Двигател основен", kind="engine", rate="~11–12/с", script="mb_logger.py",
          args=["--grupa", "turbo", "--avans", "--burzo"],
          desc="Всичко за дърпания и настройка: буст, гориво (дадено/искано/ограничено), VNT, рейл, аванс, MAF, T2, ламбди."),
@@ -83,6 +85,8 @@ MODES = [
          desc="Лост, предавка, обороти двигател/турбина, приплъзване, температура на маслото, наляганията K1/B1/B3/K2/K3/B2, работно, блокировка."),
     dict(id="ml_zadna", group="ml", title="ML студен старт – задна", kind="ml_egs", script="ml_logger.py", args=["--kutiq"],
          desc="За проблема със задната: пусни СТУДЕН, P → R и задръж 10 s на спирачка, после D, пак R. Гледаме работното налягане и B3 спрямо температурата."),
+    dict(id="moya", group="custom", title="Моя (избрани стойности)", kind="engine", script="mb_logger.py", args=[],
+         desc="Избираш точно кои стойности да записва. Изборът и подредбата се пазят. Колкото по-малко блокове, толкова по-бързо."),
     dict(id="demo", group="demo", title="Демо (без кола)", kind="engine", script="ui/demo_replay.py", args=[],
          desc="Повтаря стар лог, все едно колата е закачена. За проба у дома - не говори с адаптера."),
 ]
@@ -307,6 +311,73 @@ def start_job(mode_id, extra=None, title=None):
     return True, "ok"
 
 
+# ---------------------------------------------------------------- режим „Моя“: каталог на колоните
+# изчислените колони и от какво зависят (същите формули като в mb_logger.py)
+DERIVED = {
+    "boost_rel_bar": ["boost_hPa", "atm_hPa"], "boost_des_rel_bar": ["boost_des_hPa", "atm_hPa"],
+    "maf_mg_hub_from_kgh": ["maf_kgh", "rpm"], "maf_norm_mg_hub": ["maf_norm_kgh", "rpm"],
+    "air_sd_mg_hub": ["boost_hPa", "charge_T2_C"], "fuel_real_mm3_hub": ["fuel_mm3_hub", "rail_bar"],
+    "fuel_kgh": ["fuel_real_mm3_hub", "rpm"], "afr_maf": ["maf_kgh", "fuel_kgh"],
+    "lambda_ecu": ["air_mg_hub", "fuel_mm3_hub", "rail_bar"], "lambda_maf": ["maf_mg_hub_from_kgh", "fuel_mm3_hub", "rail_bar"],
+    "lambda_norm": ["maf_norm_mg_hub", "fuel_mm3_hub", "rail_bar"], "lambda_sd": ["air_sd_mg_hub", "fuel_mm3_hub", "rail_bar"],
+    "inj_main_deg": ["inj_main_us", "rpm"], "eoi_deg_atdc": ["inj_main_deg", "soi_main_deg"], "gear_calc": ["rpm", "speed_kmh"],
+}
+_CATALOG = None
+
+
+def catalog():
+    """{колона: блок (int) или None за изчислените} от дефинициите на mb_logger.py и cr3_extra.py."""
+    global _CATALOG
+    if _CATALOG is not None:
+        return _CATALOG
+    out = {}
+    try:
+        if PROG not in sys.path:
+            sys.path.insert(0, PROG)
+        import mb_logger as m
+        groups = [(0x03, m.DEF_2103), (0x05, m.DEF_2105), (0x13, m.DEF_2113)] + m.NM_BLOCKS + m.HEALTH_BLOCKS + m.INJ_BLOCKS
+        if m.cr3_extra:
+            groups += sorted(m.cr3_extra.BLOCKS.items())
+        for blk, defs in groups:
+            for d in defs:
+                out.setdefault(d[0], blk)
+    except Exception as e:
+        print("Каталог на колоните: грешка", e)
+    for k in DERIVED:
+        out[k] = None
+    _CATALOG = out
+    return out
+
+
+def custom_args(keys, pulls=False):
+    """Избраните колони -> аргументи за mb_logger.py (само блокове 21 xx)."""
+    cat = catalog()
+    keys = [k for k in keys if k in cat]
+    if not keys:
+        raise ValueError("Не е избрана нито една позната стойност.")
+    need, seen = set(), set()
+
+    def walk(k):
+        if k in seen:
+            return
+        seen.add(k)
+        if cat.get(k) is None:
+            for d in DERIVED.get(k, []):
+                walk(d)
+        else:
+            need.add(cat[k])
+    for k in keys:
+        walk(k)
+    args = ["--koloni", ",".join(keys)]
+    if 0x13 not in need:
+        args.append("--no-maf")
+    for b in sorted(need - {0x03, 0x05, 0x13}):
+        args += ["--blok", f"{b:02X}"]
+    if pulls:
+        args.append("--pulls")
+    return args, len(need | {0x03, 0x05})
+
+
 # ---------------------------------------------------------------- логове и настройки
 def log_type(name):
     for p, t in (("mb_log", "Двигател"), ("egs_log", "Кутия"), ("drag_log", "Засичане"),
@@ -506,6 +577,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, f.read(), "text/html; charset=utf-8")
         if path == "/api/kolony":
             return self._send(200, column_docs())
+        if path == "/api/catalog":
+            docs = column_docs()
+            return self._send(200, [{"k": k, "b": b, "u": docs.get(k, {}).get("u", ""), "d": docs.get(k, {}).get("d", "")}
+                                    for k, b in catalog().items()])
         if path == "/api/ping":
             return self._send(200, {"ok": True, "app": "mb_loger"})
         if path == "/api/modes":
@@ -535,6 +610,14 @@ class H(BaseHTTPRequestHandler):
             return self._send(403, {"error": "забранено"})
         path = urllib.parse.urlparse(self.path).path
         b = self._body()
+        if path == "/api/start" and b.get("mode") == "moya":
+            try:
+                extra, nb = custom_args(list(b.get("koloni") or []), bool(b.get("pulls")))
+            except ValueError as e:
+                return self._send(409, {"ok": False, "msg": str(e)})
+            n = len(extra[1].split(","))
+            ok, msg = start_job("moya", extra, f"Моя · {n} стойности · {nb} блока" + (" · само дърпания" if b.get("pulls") else ""))
+            return self._send(200 if ok else 409, {"ok": ok, "msg": msg})
         if path == "/api/start":
             ok, msg = start_job(b.get("mode"))
             return self._send(200 if ok else 409, {"ok": ok, "msg": msg})
