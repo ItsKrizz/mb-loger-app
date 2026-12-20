@@ -125,6 +125,7 @@ td .act button{background:var(--panel2);border:1px solid var(--line);border-radi
 .err{background:var(--bad);color:#fff;padding:9px 16px;font-weight:600;text-align:center}
 .jerr{background:rgba(255,77,77,.12);border:1px solid var(--bad);color:var(--fg);border-radius:10px;padding:10px 14px;margin-top:10px;white-space:pre-wrap;font:13px/1.45 var(--mono)}
 .jerr b{color:var(--bad);font-family:inherit}
+.btn.sec.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 .moya .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .moya .row button{padding:5px 10px;font-size:13px}
 .moya input[type=search]{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);font:inherit;width:min(100%,320px);margin:8px 0}
@@ -158,33 +159,42 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center}
   <section id="tab-rec">
     <div id="modes">
       <div id="lastjob"></div>
-      <div class="card moya" id="moyabox" style="margin-bottom:14px">
-        <h3>Моя – избери какво да записва <span class="badge" id="moyainfo"></span></h3>
-        <p>Готовите режими са отдолу. Тук избираш точно кои стойности, а изборът и подредбата се пазят за следващия път.</p>
-        <div class="row"><span class="muted">Кола:</span>
-          <select id="moyacar" style="padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);font:inherit">
-            <option value="e">E-класа W211 (OM646, CR3)</option><option value="ml_m">ML320 W164 – двигател (OM642, CR4)</option><option value="ml_g">ML320 W164 – кутия 722.9</option>
-          </select></div>
-        <div class="muted" id="moyanote" style="font-size:13px;color:var(--bad)"></div>
-        <div class="row"><span class="muted">Започни от:</span><span class="row" id="moyapre"></span></div>
-        <div class="mchosen" id="moyachosen"></div>
-        <details id="moyadet"><summary style="cursor:pointer;font-weight:600">Добави / махни стойности</summary>
-          <input type="search" id="moyaq" placeholder="Търси (напр. буст, ламбда, rail)">
-          <div class="mgroups" id="moyagroups"></div>
-        </details>
-        <div class="row"><label id="moyapullsl"><input type="checkbox" id="moyapulls"> Само дърпания (педал ≥ 85%)</label>
-          <span class="spacer"></span><button class="btn" id="moyastart">Старт</button></div>
+      <div class="card" id="carbox" style="margin-bottom:14px">
+        <h3>1. Кола <span class="badge" id="carinfo"></span></h3>
+        <div class="row">
+          <button class="btn sec" data-car="e">E-класа W211 (OM646 · 722.6)</button>
+          <button class="btn sec" data-car="ml">ML320 W164 (OM642 · 722.9)</button>
+          <button class="btn" id="detectbtn">Разпознай колата</button>
+        </div>
+        <h3 style="margin-top:12px">2. Какво</h3>
+        <div class="row">
+          <button class="btn sec" data-ecu="m">Двигател</button>
+          <button class="btn sec" data-ecu="g">Кутия</button>
+        </div>
       </div>
-      <h2>Режими</h2>
+      <h2 id="presettitle">3. Готови режими</h2>
       <div class="cards" id="mainmodes"></div>
       <details class="more" id="moredet">
         <summary>Други режими</summary>
         <div class="cards" id="othermodes" style="margin-top:10px"></div>
       </details>
-      <h2>ML320 CDI (W164)</h2>
-      <div class="cards" id="mlmodes"></div>
-      <h2>Проба без кола</h2>
-      <div class="cards" id="demomodes"></div>
+      <div class="card moya" id="moyabox" style="margin-top:14px">
+        <h3>…или Моя – избираш сам <span class="badge" id="moyainfo"></span></h3>
+        <p>Избираш точно кои стойности да записва. Изборът и подредбата се пазят отделно за всяка кола и за двигател/кутия.</p>
+        <div class="muted" id="moyanote" style="font-size:13px;color:var(--bad)"></div>
+        <div class="row"><span class="muted">Започни от:</span><span class="row" id="moyapre"></span></div>
+        <div class="mchosen" id="moyachosen"></div>
+        <details id="moyadet"><summary style="cursor:pointer;font-weight:600">Добави / махни стойности</summary>
+          <input type="search" id="moyaq" placeholder="Търси (напр. буст, ламбда, рейл, DPF)">
+          <div class="mgroups" id="moyagroups"></div>
+          <details id="moyaadv" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Всичко останало (за напреднали) <span class="muted" id="moyaadvcnt"></span></summary>
+            <p class="muted" style="font-size:13px">Вътрешни стойности на ECU-то: корекционни коефициенти, броячи, статуси, регенерация. Рядко са полезни за логване.</p>
+            <div class="mgroups" id="moyaadvgroups"></div>
+          </details>
+        </details>
+        <div class="row"><label id="moyapullsl"><input type="checkbox" id="moyapulls"> Само дърпания (педал ≥ 85%)</label>
+          <span class="spacer"></span><button class="btn" id="moyastart">Старт</button></div>
+      </div>
     </div>
 
     <div id="live" class="hidden">
@@ -280,11 +290,26 @@ function showTab(t){
 let MODES=[];
 async function loadModes(){
   const r=await api('/api/modes'); MODES=r.data||[];
+  renderModes();
+}
+// кои готови режими са за избраната кола и двигател/кутия
+function modeFits(m){
+  if(m.group==='custom'||m.group==='hidden'||m.id==='razpoznai') return false;
+  if(m.group==='demo'||m.id==='proverka') return true;
+  if(CAR==='ml') return m.group==='ml'&&(ECU==='m'?m.kind==='ml_engine':m.kind==='ml_egs');
+  if(m.group!=='main'&&m.group!=='other') return false;
+  return ECU==='m'?(m.kind==='engine'||m.kind==='drag'):(m.kind==='egs'||m.id==='kutiq_adaptacii');
+}
+function renderModes(){
   const card=(m,i,small)=>`<div class="card${small?' small':''}"><h3>${i!=null?`<span class="num">${i}</span>`:''}${esc(m.title)}${m.rate?` <span class="badge">${esc(m.rate)}</span>`:''}</h3><p>${esc(m.desc)}</p><div><button class="btn${small?' sec':''}" data-start="${m.id}">Старт</button></div></div>`;
-  $('mainmodes').innerHTML=MODES.filter(m=>m.group==='main').map((m,i)=>card(m,i+1,false)).join('');
-  $('othermodes').innerHTML=MODES.filter(m=>m.group==='other').map(m=>card(m,null,true)).join('');
-  $('mlmodes').innerHTML=MODES.filter(m=>m.group==='ml').map(m=>card(m,null,true)).join('');
-  $('demomodes').innerHTML=MODES.filter(m=>m.group==='demo').map(m=>card(m,null,true)).join('');
+  const fit=MODES.filter(modeFits);
+  const main=fit.filter(m=>m.group==='main'||m.group==='ml'), other=fit.filter(m=>m.group==='other'||m.group==='demo');
+  $('mainmodes').innerHTML=main.map((m,i)=>card(m,i+1,false)).join('')||'<p class="muted">Няма готови режими за това.</p>';
+  $('othermodes').innerHTML=other.map(m=>card(m,null,true)).join('');
+  $('presettitle').textContent=`3. Готови режими – ${CAR==='e'?'E-класа':'ML320'} · ${ECU==='m'?'двигател':'кутия'}`;
+  document.querySelectorAll('[data-car]').forEach(b=>b.classList.toggle('on',b.dataset.car===CAR));
+  document.querySelectorAll('[data-ecu]').forEach(b=>b.classList.toggle('on',b.dataset.ecu===ECU));
+  $('carinfo').textContent=store('cardetected')?'разпозната: '+(store('cardetected')==='ml'?'ML320':'E-класа'):'';
   document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>startMode(b.dataset.start));
 }
 async function startMode(id){
@@ -535,7 +560,7 @@ async function poll(force){
     R=s.r;
     if(j && $('tiles').dataset.kind!==j.kind && COLS.length) buildTiles(j.kind);
     if(j && !COLS.length){ $('tiles').innerHTML=''; $('charts').innerHTML=''; $('tiles').dataset.kind=''; }
-    render();
+    render(); checkDetect(j);
     if(VIEW==='live'&&LAST){ updateTiles(LAST); drawCharts(); updateAll(LAST); }
   }catch(e){ if(++failCount>3) $('conn').classList.remove('hidden'); }
   finally{ polling=false; }
@@ -582,35 +607,44 @@ $('save').onclick=async()=>{
   m.className='msg '+(r.ok?'ok':'bad'); m.textContent=r.ok?'Запазено. Важи от следващия запис.':(r.data?.msg||'Грешка');
 };
 
-/* ---------- режим „Моя“ ---------- */
-let CONLINES=[], CAT=[], CATK={}, CAR=store('moyacar')||'e', CATFULL=true;
+/* ---------- кола и режим „Моя“ ---------- */
+let CONLINES=[], CAT=[], CATK={}, CATFULL=true, DETSEEN='';
+let CAR=store('car')||'e', ECU=store('ecu')||'m';
+if(store('moya')&&!store('moya_e_m')) store('moya_e_m',store('moya'));   // старият избор става „Моя“ за E-класата
 const MPRES={
- e:[
+ e_m:[
   ['Основно',['rpm','pedal_pct','speed_kmh','boost_rel_bar','boost_des_rel_bar','vnt_pct','fuel_mm3_hub','rail_bar','charge_T2_C','coolant_C','lambda_maf','eoi_deg_atdc']],
   ['Турбо',['rpm','pedal_pct','boost_hPa','boost_des_hPa','atm_hPa','vnt_pct','vnt_base_pct','vnt_out_pct','boost_ctrl_error_hPa','p1_hPa','charge_T2_C','fuel_mm3_hub']],
   ['Гориво и ламбда',['rpm','pedal_pct','fuel_mm3_hub','q_wish_mm3','q_setpoint_mm3','rail_bar','rail_des_bar','maf_kgh','air_mg_hub','lambda_maf','lambda_ecu']],
   ['Впръскване',['rpm','fuel_mm3_hub','rail_bar','soi_main_deg','inj_main_us','inj_main_deg','eoi_deg_atdc']],
   ['Температури',['rpm','coolant_C','oil_temp_C','charge_T2_C','iat_T1_C','fuel_temp_C','ambient_C','cat_temp_model_C']],
   ['За анализ',['rpm','pedal_pct','speed_kmh','gear_calc','boost_hPa','boost_des_hPa','atm_hPa','vnt_pct','vnt_base_pct','fuel_mm3_hub','rail_bar','rail_des_bar','maf_kgh','air_mg_hub','charge_T2_C','lambda_maf','soi_main_deg','inj_main_us','eoi_deg_atdc']]],
+ e_g:[
+  ['Основно',['gear_actual','gear_target','selector','program','tcc_status','tcc_slip_rpm','engine_rpm','turbine_rpm','output_rpm','engine_nm','oil_temp_raw']],
+  ['Смени',['gear_actual','gear_target','upshift','downshift','kickdown','shift_pressure_mbar','mod_pressure_mbar','tcc_pressure_mbar','turbine_rpm','engine_rpm','engine_nm']],
+  ['Блокировка',['tcc_status','tcc_active','tcc_slip_rpm','tcc_slip_des_rpm','tcc_pressure_mbar','tcc_duty','engine_rpm','turbine_rpm','conv_slip_rpm']]],
  ml_m:[
   ['Основно',['rpm','pedal_pct','speed_kmh','boost_rel_bar','boost_des_rel_bar','vnt_pct','fuel_mm3_hub','rail_bar','rail_des_bar','charge_T2_C','coolant_C','oil_temp_C','lambda_ecu','maf_kgh']],
-  ['Турбо',['rpm','pedal_pct','boost_hPa','boost_des_hPa','atm_hPa','vnt_pct','c26_bpacd_rout','p1_hPa','p3_hPa','p3_p2_ratio','charge_T2_C','egt_pre_cat_C','fuel_mm3_hub']],
-  ['Гориво',['rpm','pedal_pct','fuel_mm3_hub','c45_fmtc_qdes','c45_fmtc_qraw','c64_injctl_qlim','rail_bar','rail_des_bar','maf1_kgh','maf2_kgh','air_mg_hub','lambda_ecu','lambda_pre_cat']],
-  ['DPF и газове',['rpm','speed_kmh','dpf_dp_hPa','c12_pfltcd_pdifflin_partikelfilter_differenzdruck','c80_pflt_rload','c12_pflt_msot_partikelfilter_beladung_russ','c12_pflt_mloadash_partikelfilter_beladung_asche','c7f_pflt_lsncergn_mp','c81_pflt_stmanrgnactv','egt_pre_cat_C','egt_post_cat_C','c12_nsccd_tlinpre_abgastemperatur_t4_vor_kat','c12_nsccd_tlinpst_abgastemperatur_t4_nach_kat','p3_hPa','lambda_pre_cat']],
-  ['Масло и температури',['rpm','coolant_C','oil_temp_C','oil_level_mm','oil_quality','c79_olscd_lengoil','charge_T2_C','iat_T1_C','fuel_temp_C','ambient_C','ecu_temp_C']],
+  ['Турбо',['rpm','pedal_pct','boost_hPa','boost_des_hPa','atm_hPa','vnt_pct','p1_hPa','p3_hPa','p3_p2_ratio','charge_T2_C','egt_pre_cat_C','fuel_mm3_hub']],
+  ['Гориво',['rpm','pedal_pct','fuel_mm3_hub','rail_bar','rail_des_bar','maf1_kgh','maf2_kgh','air_mg_hub','lambda_ecu','lambda_pre_cat']],
+  ['DPF и газове',['rpm','speed_kmh','dpf_dp_hPa','egt_pre_cat_C','egt_post_cat_C','p3_hPa','lambda_pre_cat','oil_level_mm']],
+  ['Масло и температури',['rpm','coolant_C','oil_temp_C','oil_level_mm','oil_quality','charge_T2_C','iat_T1_C','fuel_temp_C','ambient_C','ecu_temp_C']],
   ['Дюзи (празен ход)',['rpm','coolant_C','fuel_mm3_hub','cyl_rpm_1','cyl_rpm_2','cyl_rpm_3','cyl_rpm_4','cyl_rpm_5','cyl_rpm_6','fbc_1_mm3','fbc_2_mm3','fbc_3_mm3','fbc_4_mm3','fbc_5_mm3','fbc_6_mm3']]],
  ml_g:[
   ['Основно',['selector_txt','gear_txt','gear_target_txt','program_txt','tcc_txt','engine_rpm','turbine_rpm','conv_slip_rpm','output_rpm','atf_temp_C','p_work_mbar']],
   ['Налягания',['gear_txt','selector_txt','atf_temp_C','p_work_mbar','p_K1_mbar','p_K2_mbar','p_K3_mbar','p_B1_mbar','p_B2_mbar','p_B3_mbar','p_tcc_mbar']]]
 };
-const MKEY=()=>CAR==='e'?'moya':'moya_'+CAR;
+// добави към пресетите и най-интересните от пълния каталог, ако ги има
+const MPRES_EXTRA={ml_m:{'DPF и газове':['m80_pflt_rload','m12_pflt_msot_partikelfilter_beladung_russ','m12_pflt_mloadash_partikelfilter_beladung_as','m7f_pflt_lsncergn_mp','m12_nsccd_tlinpre_abgastemperatur_t4_vor_kat','m12_nsccd_tlinpst_abgastemperatur_t4_nach_ka'],
+  'Гориво':['m45_fmtc_qdes','m45_fmtc_qraw','m64_injctl_qlim']}};
+const CE=()=>CAR+'_'+ECU, MKEY=()=>'moya_'+CE();
 let MSEL=[];
-function mloadSel(){ MSEL=JSON.parse(store(MKEY())||'null')||MPRES[CAR][0][1].slice(); }
+function mloadSel(){ MSEL=JSON.parse(store(MKEY())||'null')||mpreset(0); }
+function mpreset(i){ const [n,ks]=MPRES[CE()][i]; const ex=(MPRES_EXTRA[CE()]||{})[n]||[]; return [...ks,...ex].filter(k=>!CAT.length||CATK[k]); }
 const msave=()=>{ store(MKEY(),JSON.stringify(MSEL)); store('moyapulls',$('moyapulls').checked?'1':''); };
-const mname=k=>{ const c=CATK[k]; if(c&&c.n&&c.n!==k) return c.n.slice(0,60); const d=c&&c.d?c.d.replace(/^\[сметнато\]\s*/,''):''; return d?d.split(/[.;(]/)[0].slice(0,48):k; };
-const mgroup=c=>c.b==null?'Изчислени':(CAR==='e'?(c.b===3?'Основни (21 03)':c.b===5?'Скорост и предавка (21 05)':c.b===0x13?'MAF (21 13)':''):(CAR==='ml_m'&&[3,5,6,8].includes(c.b)?'Основни ':''))+(c.b==null?'':'Блок 21 '+c.b.toString(16).toUpperCase().padStart(2,'0'));
-function mblocks(){   // колко заявки на цикъл
-  const need=new Set(CAR==='e'?[3,5]:[]), seen=new Set();
+const mname=k=>{ const c=CATK[k]; return c&&c.n?c.n:k; };
+function mblocks(){
+  const need=new Set(CAR==='e'&&ECU==='m'?[3,5]:[]), seen=new Set();
   const walk=k=>{ if(seen.has(k)) return; seen.add(k); const c=CATK[k]; if(!c) return; if(c.b==null) (c.dep||[]).forEach(walk); else need.add(c.b); };
   MSEL.forEach(walk); return need.size;
 }
@@ -621,34 +655,49 @@ function mrender(){
   document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ MSEL.splice(+b.dataset.rm,1); msave(); mrender(); mgroups(); });
   document.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.mv, j=i+(+b.dataset.d); if(j<0||j>=MSEL.length) return; [MSEL[i],MSEL[j]]=[MSEL[j],MSEL[i]]; msave(); mrender(); });
 }
+const GORDER=['Изчислени','Основни','Турбо и въздух','Гориво и рейл','Впръскване','Момент и ограничения','Температури','Масло','Ламбда сонда','DPF и катализатор','Дюзи и цилиндри','Обороти и скорост','Педал','Кутия','Свещи и електрика','Други'];
+function groupsHtml(list, collapsed){
+  const g={}; list.forEach(c=>(g[c.g||'Други']=g[c.g||'Други']||[]).push(c));
+  const order=Object.keys(g).sort((a,b)=>((GORDER.indexOf(a)+99)%99)-((GORDER.indexOf(b)+99)%99)||a.localeCompare(b));
+  return order.map(n=>`<fieldset><legend>${esc(n)} <small class="muted">(${g[n].length})</small></legend>`+(collapsed?'<details><summary class="muted" style="cursor:pointer;font-size:13px">покажи</summary>':'')+
+    g[n].map(c=>`<label><input type="checkbox" data-k="${esc(c.k)}" ${MSEL.includes(c.k)?'checked':''}> ${esc(c.n||c.k)} <small>${c.u?esc(c.u)+' · ':''}${c.b==null?'сметнато':'21 '+c.b.toString(16).toUpperCase().padStart(2,'0')}</small></label>`).join('')+(collapsed?'</details>':'')+'</fieldset>').join('');
+}
 function mgroups(){
-  const q=($('moyaq').value||'').toLowerCase(), g={};
-  CAT.filter(c=>!q||(c.k+' '+(c.n||'')+' '+(c.d||'')).toLowerCase().includes(q)).forEach(c=>(g[mgroup(c)]=g[mgroup(c)]||[]).push(c));
-  const rank=n=>n==='Изчислени'?0:n.startsWith('Основни')?1:2;
-  const order=Object.keys(g).sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b));
-  const many=CAT.length>400&&!q;   // ML двигателят има ~3000 стойности: групите са затворени, отварят се с клик
-  $('moyagroups').innerHTML=(many?'<p class="muted" style="font-size:13px">Над 3000 стойности: отвори блок или търси (напр. P3, Partikelfilter, Abgastemperatur, Lambda, Einspritzmenge).</p>':'')+
-    order.map(n=>`<fieldset><legend>${esc(n)} <small class="muted">(${g[n].length})</small></legend>`+(many&&rank(n)===2?`<details><summary class="muted" style="cursor:pointer;font-size:13px">покажи</summary>`:'')+
-      g[n].map(c=>`<label><input type="checkbox" data-k="${esc(c.k)}" ${MSEL.includes(c.k)?'checked':''}> ${esc(mname(c.k))} <small>${esc(c.k)}${c.u?' · '+esc(c.u):''}</small></label>`).join('')+(many&&rank(n)===2?'</details>':'')+'</fieldset>').join('');
-  document.querySelectorAll('#moyagroups input').forEach(i=>i.onchange=()=>{ const k=i.dataset.k, x=MSEL.indexOf(k); if(i.checked&&x<0) MSEL.push(k); if(!i.checked&&x>=0) MSEL.splice(x,1); msave(); mrender(); });
+  const q=($('moyaq').value||'').toLowerCase();
+  const hit=CAT.filter(c=>!q||(c.k+' '+(c.n||'')+' '+(c.g||'')).toLowerCase().includes(q));
+  const use=hit.filter(c=>c.use!==0), adv=hit.filter(c=>c.use===0);
+  $('moyagroups').innerHTML=groupsHtml(use, use.length>150&&!q);
+  $('moyaadvgroups').innerHTML=groupsHtml(adv, !q);
+  $('moyaadvcnt').textContent=`(${adv.length})`; $('moyaadv').classList.toggle('hidden',!adv.length);
+  if(q&&adv.length) $('moyaadv').open=true;
+  document.querySelectorAll('#moyagroups input, #moyaadvgroups input').forEach(i=>i.onchange=()=>{ const k=i.dataset.k, x=MSEL.indexOf(k); if(i.checked&&x<0) MSEL.push(k); if(!i.checked&&x>=0) MSEL.splice(x,1); msave(); mrender(); });
 }
 async function loadCatalog(){
-  const r=await api('/api/catalog?car='+CAR); const d=r.data||{};
+  const r=await api('/api/catalog?car='+CE()); const d=r.data||{};
   CAT=(d.items||[]); CATFULL=d.full!==false; CATK={}; CAT.forEach(c=>CATK[c.k]=c);
   mloadSel();
-  $('moyapre').innerHTML=MPRES[CAR].map(([n],i)=>`<button class="btn sec" data-pre="${i}">${esc(n)}</button>`).join('');
-  document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{ MSEL=MPRES[CAR][+b.dataset.pre][1].filter(k=>CATK[k]); msave(); mrender(); mgroups(); });
+  $('moyapre').innerHTML=MPRES[CE()].map(([n],i)=>`<button class="btn sec" data-pre="${i}">${esc(n)}</button>`).join('');
+  document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{ MSEL=mpreset(+b.dataset.pre); msave(); mrender(); mgroups(); });
   $('moyapulls').checked=!!store('moyapulls'); $('moyapulls').onchange=msave;
-  $('moyapullsl').classList.toggle('hidden',CAR!=='e');
-  $('moyanote').textContent=CAR!=='e'&&!CATFULL?'Няма файла programa/ml_katalog.json – виждаш само основните стойности. Копирай го от Mac-а в папката programa.':(d.err?'Грешка в каталога: '+d.err:'');
+  $('moyapullsl').classList.toggle('hidden',ECU!=='m');
+  $('moyanote').textContent=d.err?'Грешка в каталога: '+d.err:(!CATFULL?'Няма файла programa/katalog.json – виждаш само основните стойности'+(CE()==='e_g'?' (за кутията на E-класата – нищо)':'')+'. Копирай го от Mac-а в папката programa.':'');
   $('moyaq').oninput=mgroups; mrender(); mgroups();
 }
-$('moyacar').value=CAR;
-$('moyacar').onchange=()=>{ CAR=$('moyacar').value; store('moyacar',CAR); $('moyaq').value=''; loadCatalog(); };
+function setCar(c,e){ if(c) CAR=c; if(e) ECU=e; store('car',CAR); store('ecu',ECU); $('moyaq').value=''; renderModes(); loadCatalog(); }
+document.querySelectorAll('[data-car]').forEach(b=>b.onclick=()=>setCar(b.dataset.car));
+document.querySelectorAll('[data-ecu]').forEach(b=>b.onclick=()=>setCar(null,b.dataset.ecu));
+$('detectbtn').onclick=()=>startMode('razpoznai');
+// след „Разпознай колата“: избира колата сама
+function checkDetect(j){
+  if(!j||j.mode!=='razpoznai'||j.running||DETSEEN===j.started) return;
+  DETSEEN=j.started;
+  const t=(j.results||[]).join(' ');
+  if(/CR4/.test(t)){ store('cardetected','ml'); setCar('ml'); } else if(/CR3/.test(t)){ store('cardetected','e'); setCar('e'); }
+}
 $('moyastart').onclick=async()=>{
   if(!MSEL.length){ alert('Избери поне една стойност.'); return; }
   $('moyastart').disabled=true;
-  const r=await api('/api/start',{mode:'moya',car:CAR,koloni:MSEL,pulls:CAR==='e'&&$('moyapulls').checked});
+  const r=await api('/api/start',{mode:'moya',car:CAR,ecu:ECU,koloni:MSEL,pulls:ECU==='m'&&$('moyapulls').checked});
   $('moyastart').disabled=false;
   if(!r.ok){ alert(r.data?.msg||'Не тръгна.'); return; }
   VIEW='live'; resetLive(); poll(true);

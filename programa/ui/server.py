@@ -87,6 +87,10 @@ MODES = [
          desc="За проблема със задната: пусни СТУДЕН, P → R и задръж 10 s на спирачка, после D, пак R. Гледаме работното налягане и B3 спрямо температурата."),
     dict(id="moya", group="custom", title="Моя (избрани стойности)", kind="engine", script="mb_logger.py", args=[],
          desc="Избираш точно кои стойности да записва. Изборът и подредбата се пазят. Колкото по-малко блокове, толкова по-бързо."),
+    dict(id="moya_e_m", group="custom", title="Моя · E-класа двигател", kind="engine", script="katalog_logger.py", args=["--kola", "e", "--ecu", "m"]),
+    dict(id="moya_e_g", group="custom", title="Моя · E-класа кутия", kind="egs", script="katalog_logger.py", args=["--kola", "e", "--ecu", "g"]),
+    dict(id="moya_ml_m", group="custom", title="Моя · ML двигател", kind="ml_engine", script="katalog_logger.py", args=["--kola", "ml", "--ecu", "m"]),
+    dict(id="moya_ml_kg", group="custom", title="Моя · ML кутия", kind="ml_egs", script="katalog_logger.py", args=["--kola", "ml", "--ecu", "g"]),
     dict(id="moya_ml", group="custom", title="Моя · ML двигател", kind="ml_engine", script="ml_logger.py", args=[],
          desc="ML320 (OM642): избрани стойности от всичко, което двигателят дава."),
     dict(id="moya_ml_g", group="custom", title="Моя · ML кутия", kind="ml_egs", script="ml_logger.py", args=["--kutiq"],
@@ -353,7 +357,50 @@ def catalog():
     return out
 
 
+KAT_PATH = os.path.join(PROG, "katalog.json")
+DER_NAMES = {"boost_rel_bar": "Буст над атмосферното", "boost_des_rel_bar": "Буст желан над атмосферното", "maf_mg_hub_from_kgh": "Въздух от MAF",
+             "maf_norm_mg_hub": "Въздух от MAF (нормиран)", "air_sd_mg_hub": "Въздух по буст и T2", "fuel_real_mm3_hub": "Гориво (със скритото)",
+             "fuel_kgh": "Гориво kg/h", "afr_maf": "AFR (MAF)", "lambda_ecu": "Ламбда (въздух от ECU)", "lambda_maf": "Ламбда (MAF)",
+             "lambda_norm": "Ламбда (MAF нормиран)", "lambda_sd": "Ламбда (буст и T2)", "inj_main_deg": "Продължителност на впръскването в градуси",
+             "eoi_deg_atdc": "Край на впръскването", "gear_calc": "Предавка (по скорост и обороти)", "conv_slip_rpm": "Приплъзване (двигател − турбина)",
+             "p3_p2_ratio": "P3 / буст", "maf_kgh": "MAF общо (двата реда)", "gear_txt": "Предавка (текст)", "gear_target_txt": "Целева предавка (текст)",
+             "selector_txt": "Лост (текст)", "program_txt": "Програма (текст)", "tcc_txt": "Блокировка (текст)"}
+
+
+def katalog_items(kola, ecu):
+    """Всички стойности от katalog.json (локален, не е в GitHub) + изчислените."""
+    with open(KAT_PATH, encoding="utf-8") as f:
+        kat = json.load(f)
+    if PROG not in sys.path:
+        sys.path.insert(0, PROG)
+    import katalog_logger as kl
+    out = [{"k": r[0], "b": int(bh, 16), "n": r[1], "u": r[2], "use": r[9], "g": r[10]}
+           for bh, rows in kat[kola][ecu].items() for r in rows]
+    have = {x["k"] for x in out}
+    for k, dep in kl.DERIVED[(kola, ecu)].items():
+        out.insert(0, {"k": k, "b": None, "n": DER_NAMES.get(k, k), "u": "", "use": 1, "g": "Изчислени", "dep": dep})
+    return out
+
+
 def catalog_list(car):
+    """car = e_m / e_g / ml_m / ml_g. С katalog.json - всичко; без него - само основните."""
+    if car in ("e_m", "e_g", "ml_m", "ml_g"):
+        kola, ecu = car.split("_")
+        if os.path.exists(KAT_PATH):
+            try:
+                return {"items": katalog_items(kola, ecu), "full": True}
+            except Exception as ex:
+                return {"items": [], "full": False, "err": str(ex)}
+        if car == "e_g":
+            return {"items": [], "full": False}
+        car = {"e_m": "e", "ml_m": "ml_m", "ml_g": "ml_g"}[car]
+        res = catalog_list_old(car)
+        res["full"] = False
+        return res
+    return catalog_list_old(car)
+
+
+def catalog_list_old(car):
     """Списък за прозореца: [{k, b (блок или None), n (име), u, d (описание), dep (за изчислените)}]."""
     if car in ("ml_m", "ml_g"):
         e = car[-1]
@@ -409,7 +456,7 @@ def custom_args(keys, pulls=False):
 
 # ---------------------------------------------------------------- логове и настройки
 def log_type(name):
-    for p, t in (("mb_log", "Двигател"), ("egs_log", "Кутия"), ("drag_log", "Засичане"),
+    for p, t in (("mb_log", "Двигател"), ("egs_log", "Кутия"), ("kutiq_moya", "Кутия"), ("ml_dvigatel", "ML двигател"), ("ml_kutiq", "ML кутия"), ("drag_log", "Засичане"),
                  ("egs_adaptacii", "Адаптации"), ("obd_log", "OBD")):
         if name.startswith(p):
             return t
@@ -637,6 +684,20 @@ class H(BaseHTTPRequestHandler):
             return self._send(403, {"error": "забранено"})
         path = urllib.parse.urlparse(self.path).path
         b = self._body()
+        if path == "/api/start" and b.get("mode") == "moya" and b.get("ecu") in ("m", "g") and b.get("car") in ("e", "ml") \
+                and os.path.exists(KAT_PATH):
+            car, ecu = b["car"], b["ecu"]
+            known = {x["k"] for x in catalog_list(f"{car}_{ecu}")["items"]}
+            keys = [k for k in (b.get("koloni") or []) if k in known]
+            if not keys:
+                return self._send(409, {"ok": False, "msg": "Не е избрана нито една позната стойност."})
+            mid = {"e_m": "moya_e_m", "e_g": "moya_e_g", "ml_m": "moya_ml_m", "ml_g": "moya_ml_kg"}[f"{car}_{ecu}"]
+            extra = ["--koloni", ",".join(keys)] + (["--pulls"] if b.get("pulls") and ecu == "m" else [])
+            title = f"Моя · {'E-класа' if car == 'e' else 'ML'} {'двигател' if ecu == 'm' else 'кутия'} · {len(keys)} стойности"
+            ok, msg = start_job(mid, extra, title + (" · само дърпания" if "--pulls" in extra else ""))
+            return self._send(200 if ok else 409, {"ok": ok, "msg": msg})
+        if path == "/api/start" and b.get("mode") == "moya" and b.get("car") == "ml":
+            b = dict(b, car="ml_" + (b.get("ecu") or "m"))
         if path == "/api/start" and b.get("mode") == "moya" and b.get("car") in ("ml_m", "ml_g"):
             car = b["car"]
             known = {x["k"] for x in catalog_list(car)["items"]}

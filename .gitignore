@@ -9,3 +9,4 @@ __pycache__/
 *.pyc
 # каталог за ML, изваден локално от CBF на Daimler - не се разпространява
 programa/ml_katalog.json
+programa/katalog.json
