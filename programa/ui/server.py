@@ -87,6 +87,10 @@ MODES = [
          desc="За проблема със задната: пусни СТУДЕН, P → R и задръж 10 s на спирачка, после D, пак R. Гледаме работното налягане и B3 спрямо температурата."),
     dict(id="moya", group="custom", title="Моя (избрани стойности)", kind="engine", script="mb_logger.py", args=[],
          desc="Избираш точно кои стойности да записва. Изборът и подредбата се пазят. Колкото по-малко блокове, толкова по-бързо."),
+    dict(id="moya_ml", group="custom", title="Моя · ML двигател", kind="ml_engine", script="ml_logger.py", args=[],
+         desc="ML320 (OM642): избрани стойности от всичко, което двигателят дава."),
+    dict(id="moya_ml_g", group="custom", title="Моя · ML кутия", kind="ml_egs", script="ml_logger.py", args=["--kutiq"],
+         desc="ML320 (722.9): избрани стойности от кутията."),
     dict(id="demo", group="demo", title="Демо (без кола)", kind="engine", script="ui/demo_replay.py", args=[],
          desc="Повтаря стар лог, все едно колата е закачена. За проба у дома - не говори с адаптера."),
 ]
@@ -349,6 +353,31 @@ def catalog():
     return out
 
 
+def catalog_list(car):
+    """Списък за прозореца: [{k, b (блок или None), n (име), u, d (описание), dep (за изчислените)}]."""
+    if car in ("ml_m", "ml_g"):
+        e = car[-1]
+        try:
+            if PROG not in sys.path:
+                sys.path.insert(0, PROG)
+            import ml_logger as ml
+            kat = ml.load_katalog() or {}
+            names = {r[0]: (r[1], r[2]) for rows in (kat.get(e) or {}).values() for r in rows}
+            out = []
+            for blk, defs in sorted(ml.all_defs(e, kat).items()):
+                for d in defs:
+                    n, u = names.get(d[0], (d[0], ""))
+                    out.append({"k": d[0], "b": blk, "n": n, "u": u, "d": ""})
+            for k, dep in ml.DER_ML[e].items():
+                out.append({"k": k, "b": None, "n": k, "u": "", "d": "[сметнато]", "dep": dep})
+            return {"items": out, "full": bool(kat)}
+        except Exception as ex:
+            return {"items": [], "full": False, "err": str(ex)}
+    docs = column_docs()
+    return {"items": [{"k": k, "b": b, "n": "", "u": docs.get(k, {}).get("u", ""), "d": docs.get(k, {}).get("d", ""),
+                       **({"dep": DERIVED[k]} if b is None else {})} for k, b in catalog().items()], "full": True}
+
+
 def custom_args(keys, pulls=False):
     """Избраните колони -> аргументи за mb_logger.py (само блокове 21 xx)."""
     cat = catalog()
@@ -578,9 +607,7 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/kolony":
             return self._send(200, column_docs())
         if path == "/api/catalog":
-            docs = column_docs()
-            return self._send(200, [{"k": k, "b": b, "u": docs.get(k, {}).get("u", ""), "d": docs.get(k, {}).get("d", "")}
-                                    for k, b in catalog().items()])
+            return self._send(200, catalog_list((q.get("car") or ["e"])[0]))
         if path == "/api/ping":
             return self._send(200, {"ok": True, "app": "mb_loger"})
         if path == "/api/modes":
@@ -610,6 +637,15 @@ class H(BaseHTTPRequestHandler):
             return self._send(403, {"error": "забранено"})
         path = urllib.parse.urlparse(self.path).path
         b = self._body()
+        if path == "/api/start" and b.get("mode") == "moya" and b.get("car") in ("ml_m", "ml_g"):
+            car = b["car"]
+            known = {x["k"] for x in catalog_list(car)["items"]}
+            keys = [k for k in (b.get("koloni") or []) if k in known]
+            if not keys:
+                return self._send(409, {"ok": False, "msg": "Не е избрана нито една позната стойност."})
+            mid = "moya_ml" if car == "ml_m" else "moya_ml_g"
+            ok, msg = start_job(mid, ["--koloni", ",".join(keys)], f"Моя · ML {'двигател' if car == 'ml_m' else 'кутия'} · {len(keys)} стойности")
+            return self._send(200 if ok else 409, {"ok": ok, "msg": msg})
         if path == "/api/start" and b.get("mode") == "moya":
             try:
                 extra, nb = custom_args(list(b.get("koloni") or []), bool(b.get("pulls")))

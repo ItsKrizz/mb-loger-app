@@ -12,6 +12,8 @@ Mercedes ML320 CDI W164 (OM642, CR4 / EDC16CP31 + кутия 722.9 VGS-NAG2) л�
 
 import argparse
 import csv
+import json
+import os
 import ctypes
 import datetime
 import struct
@@ -198,6 +200,35 @@ class Conn(J2534):
         return "none", None
 
 
+# ---- режим „Моя“: всички четими стойности от ml_katalog.json (извадени локално от CBF, не са в GitHub) ----
+KAT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ml_katalog.json")
+BUILTIN = {"m": {0x03: E_2103, 0x05: E_2105, 0x08: E_2108, 0x06: E_2106},
+           "g": {0x30: G_2130, 0x31: G_2131, 0x33: G_2133, 0x34: G_2134}}
+DER_ML = {"m": {"boost_rel_bar": ["boost_hPa", "atm_hPa"], "boost_des_rel_bar": ["boost_des_hPa", "atm_hPa"],
+                "p3_p2_ratio": ["p3_hPa", "boost_hPa"], "lambda_ecu": ["air_mg_hub", "fuel_mm3_hub"], "maf_kgh": ["maf1_kgh", "maf2_kgh"]},
+          "g": {"conv_slip_rpm": ["engine_rpm", "turbine_rpm"], "gear_txt": ["gear_actual"], "gear_target_txt": ["gear_target"],
+                "selector_txt": ["selector"], "program_txt": ["program"], "tcc_txt": ["tcc_status"]}}
+
+
+def load_katalog():
+    try:
+        with open(KAT_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def all_defs(e, kat=None):
+    """{блок: [(колона, байт, бит, дължина, множител, константа, със знак)]} = вградените + каталога."""
+    kat = kat if kat is not None else load_katalog()
+    out = {b: list(d) for b, d in BUILTIN[e].items()}
+    for bhex, rows in ((kat or {}).get(e) or {}).items():
+        blk = int(bhex, 16)
+        have = {d[0] for d in out.get(blk, [])}
+        out.setdefault(blk, []).extend((k, b0, 0, ln, mul, add, sg) for k, n, u, b0, ln, mul, add, sg in rows if k not in have)
+    return out
+
+
 def derive_engine(row):
     atm = row.get("atm_hPa")
     if row.get("boost_hPa") is not None and atm:
@@ -230,6 +261,7 @@ def main():
     ap.add_argument("--dyuzi", action="store_true", help="двигател + корекции на дюзите (21 06)")
     ap.add_argument("--req", help="адрес на заявката, hex (двигател 7E0, кутия 7E1)")
     ap.add_argument("--resp", help="адрес на отговора, hex (двигател 7E8, кутия 7E9)")
+    ap.add_argument("--koloni", default="", help="режим „Моя“: само тези колони (запетаи); блоковете се избират сами")
     ap.add_argument("--out")
     args = ap.parse_args()
 
@@ -243,6 +275,32 @@ def main():
         req, resp, prefix, name = 0x7E0, 0x7E8, "ml_dvigatel", "Двигателят"
         derived = ["boost_rel_bar", "boost_des_rel_bar", "p3_p2_ratio", "lambda_ecu", "maf_kgh"]
         derive = derive_engine
+    if args.koloni:                      # „Моя“: само нужните блокове и избраните колони, в избрания ред
+        e = "g" if args.kutiq else "m"
+        defs = all_defs(e)
+        if not os.path.exists(KAT_PATH):
+            print("[!] Няма ml_katalog.json до ml_logger.py - има само основните стойности.")
+        key2blk = {d[0]: b for b, ds in defs.items() for d in ds}
+        want = [c.strip() for c in args.koloni.split(",") if c.strip()]
+        need = set()
+
+        def walk(k):
+            if k in DER_ML[e]:
+                for x in DER_ML[e][k]:
+                    walk(x)
+            elif k in key2blk:
+                need.add(key2blk[k])
+        for k in want:
+            walk(k)
+        miss = [k for k in want if k not in key2blk and k not in DER_ML[e]]
+        if miss:
+            print("[!] Тези колони ги няма и ги пропускам:", ", ".join(miss))
+        if not need:
+            sys.exit("Не е избрана нито една стойност, която логерът може да чете.")
+        blocks = [(b, defs[b]) for b in sorted(need)]
+        derived = [k for k in want if k in DER_ML[e]]
+        prefix = ("ml_kutiq" if args.kutiq else "ml_dvigatel") + "_moya"
+        print(f"„Моя“: {len(want) - len(miss)} стойности от {len(blocks)} блока:", " ".join(f"21 {b:02X}" for b, _ in blocks))
     if args.req:
         req = int(args.req, 16)
     if args.resp:
@@ -297,6 +355,9 @@ def main():
 
         fname = args.out or datetime.datetime.now().strftime(prefix + "_%Y%m%d_%H%M%S.csv")
         cols = ["time_s"] + [d[0] for _, defs in blocks for d in defs] + derived
+        if args.koloni:
+            have = set(cols)
+            cols = ["time_s"] + [k for k in want if k in have and k != "time_s"]
         t0 = time.time(); last_tp = time.time()
         with open(fname, "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")

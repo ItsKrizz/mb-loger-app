@@ -161,13 +161,18 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center}
       <div class="card moya" id="moyabox" style="margin-bottom:14px">
         <h3>Моя – избери какво да записва <span class="badge" id="moyainfo"></span></h3>
         <p>Готовите режими са отдолу. Тук избираш точно кои стойности, а изборът и подредбата се пазят за следващия път.</p>
+        <div class="row"><span class="muted">Кола:</span>
+          <select id="moyacar" style="padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);font:inherit">
+            <option value="e">E-класа W211 (OM646, CR3)</option><option value="ml_m">ML320 W164 – двигател (OM642, CR4)</option><option value="ml_g">ML320 W164 – кутия 722.9</option>
+          </select></div>
+        <div class="muted" id="moyanote" style="font-size:13px;color:var(--bad)"></div>
         <div class="row"><span class="muted">Започни от:</span><span class="row" id="moyapre"></span></div>
         <div class="mchosen" id="moyachosen"></div>
         <details id="moyadet"><summary style="cursor:pointer;font-weight:600">Добави / махни стойности</summary>
           <input type="search" id="moyaq" placeholder="Търси (напр. буст, ламбда, rail)">
           <div class="mgroups" id="moyagroups"></div>
         </details>
-        <div class="row"><label><input type="checkbox" id="moyapulls"> Само дърпания (педал ≥ 85%)</label>
+        <div class="row"><label id="moyapullsl"><input type="checkbox" id="moyapulls"> Само дърпания (педал ≥ 85%)</label>
           <span class="spacer"></span><button class="btn" id="moyastart">Старт</button></div>
       </div>
       <h2>Режими</h2>
@@ -578,52 +583,72 @@ $('save').onclick=async()=>{
 };
 
 /* ---------- режим „Моя“ ---------- */
-let CONLINES=[], CAT=[], CATK={};
-const MPRE=[
+let CONLINES=[], CAT=[], CATK={}, CAR=store('moyacar')||'e', CATFULL=true;
+const MPRES={
+ e:[
   ['Основно',['rpm','pedal_pct','speed_kmh','boost_rel_bar','boost_des_rel_bar','vnt_pct','fuel_mm3_hub','rail_bar','charge_T2_C','coolant_C','lambda_maf','eoi_deg_atdc']],
   ['Турбо',['rpm','pedal_pct','boost_hPa','boost_des_hPa','atm_hPa','vnt_pct','vnt_base_pct','vnt_out_pct','boost_ctrl_error_hPa','p1_hPa','charge_T2_C','fuel_mm3_hub']],
   ['Гориво и ламбда',['rpm','pedal_pct','fuel_mm3_hub','q_wish_mm3','q_setpoint_mm3','rail_bar','rail_des_bar','maf_kgh','air_mg_hub','lambda_maf','lambda_ecu']],
   ['Впръскване',['rpm','fuel_mm3_hub','rail_bar','soi_main_deg','inj_main_us','inj_main_deg','eoi_deg_atdc']],
   ['Температури',['rpm','coolant_C','oil_temp_C','charge_T2_C','iat_T1_C','fuel_temp_C','ambient_C','cat_temp_model_C']],
-  ['За анализ',['rpm','pedal_pct','speed_kmh','gear_calc','boost_hPa','boost_des_hPa','atm_hPa','vnt_pct','vnt_base_pct','fuel_mm3_hub','rail_bar','rail_des_bar','maf_kgh','air_mg_hub','charge_T2_C','lambda_maf','soi_main_deg','inj_main_us','eoi_deg_atdc']],
-];
-let MSEL=JSON.parse(store('moya')||'null')||MPRE[0][1].slice();
-const msave=()=>{ store('moya',JSON.stringify(MSEL)); store('moyapulls',$('moyapulls').checked?'1':''); };
-const mname=k=>{ const c=CATK[k]; const d=c&&c.d?c.d.replace(/^\[сметнато\]\s*/,''):''; return d?d.split(/[.;(]/)[0].slice(0,48):k; };
-const mgroup=c=>c.b==null?'Изчислени':c.b===3?'Основни (21 03)':c.b===5?'Скорост и предавка (21 05)':c.b===0x13?'MAF (21 13)':'Блок 21 '+c.b.toString(16).toUpperCase().padStart(2,'0');
-function mblocks(){   // колко заявки на цикъл (приблизително)
-  const need=new Set([3,5]); const seen=new Set();
-  const DER={boost_rel_bar:['boost_hPa','atm_hPa'],boost_des_rel_bar:['boost_des_hPa','atm_hPa'],maf_mg_hub_from_kgh:['maf_kgh'],maf_norm_mg_hub:['maf_norm_kgh'],
-    air_sd_mg_hub:['boost_hPa'],fuel_real_mm3_hub:['fuel_mm3_hub'],fuel_kgh:['fuel_mm3_hub'],afr_maf:['maf_kgh'],lambda_ecu:['air_mg_hub'],lambda_maf:['maf_kgh'],
-    lambda_norm:['maf_norm_kgh'],lambda_sd:['boost_hPa'],inj_main_deg:['inj_main_us'],eoi_deg_atdc:['inj_main_us','soi_main_deg'],gear_calc:['speed_kmh']};
-  const walk=k=>{ if(seen.has(k)) return; seen.add(k); const c=CATK[k]; if(!c) return; if(c.b==null) (DER[k]||[]).forEach(walk); else need.add(c.b); };
+  ['За анализ',['rpm','pedal_pct','speed_kmh','gear_calc','boost_hPa','boost_des_hPa','atm_hPa','vnt_pct','vnt_base_pct','fuel_mm3_hub','rail_bar','rail_des_bar','maf_kgh','air_mg_hub','charge_T2_C','lambda_maf','soi_main_deg','inj_main_us','eoi_deg_atdc']]],
+ ml_m:[
+  ['Основно',['rpm','pedal_pct','speed_kmh','boost_rel_bar','boost_des_rel_bar','vnt_pct','fuel_mm3_hub','rail_bar','rail_des_bar','charge_T2_C','coolant_C','oil_temp_C','lambda_ecu','maf_kgh']],
+  ['Турбо',['rpm','pedal_pct','boost_hPa','boost_des_hPa','atm_hPa','vnt_pct','c26_bpacd_rout','p1_hPa','p3_hPa','p3_p2_ratio','charge_T2_C','egt_pre_cat_C','fuel_mm3_hub']],
+  ['Гориво',['rpm','pedal_pct','fuel_mm3_hub','c45_fmtc_qdes','c45_fmtc_qraw','c64_injctl_qlim','rail_bar','rail_des_bar','maf1_kgh','maf2_kgh','air_mg_hub','lambda_ecu','lambda_pre_cat']],
+  ['DPF и газове',['rpm','speed_kmh','dpf_dp_hPa','c12_pfltcd_pdifflin_partikelfilter_differenzdruck','c80_pflt_rload','c12_pflt_msot_partikelfilter_beladung_russ','c12_pflt_mloadash_partikelfilter_beladung_asche','c7f_pflt_lsncergn_mp','c81_pflt_stmanrgnactv','egt_pre_cat_C','egt_post_cat_C','c12_nsccd_tlinpre_abgastemperatur_t4_vor_kat','c12_nsccd_tlinpst_abgastemperatur_t4_nach_kat','p3_hPa','lambda_pre_cat']],
+  ['Масло и температури',['rpm','coolant_C','oil_temp_C','oil_level_mm','oil_quality','c79_olscd_lengoil','charge_T2_C','iat_T1_C','fuel_temp_C','ambient_C','ecu_temp_C']],
+  ['Дюзи (празен ход)',['rpm','coolant_C','fuel_mm3_hub','cyl_rpm_1','cyl_rpm_2','cyl_rpm_3','cyl_rpm_4','cyl_rpm_5','cyl_rpm_6','fbc_1_mm3','fbc_2_mm3','fbc_3_mm3','fbc_4_mm3','fbc_5_mm3','fbc_6_mm3']]],
+ ml_g:[
+  ['Основно',['selector_txt','gear_txt','gear_target_txt','program_txt','tcc_txt','engine_rpm','turbine_rpm','conv_slip_rpm','output_rpm','atf_temp_C','p_work_mbar']],
+  ['Налягания',['gear_txt','selector_txt','atf_temp_C','p_work_mbar','p_K1_mbar','p_K2_mbar','p_K3_mbar','p_B1_mbar','p_B2_mbar','p_B3_mbar','p_tcc_mbar']]]
+};
+const MKEY=()=>CAR==='e'?'moya':'moya_'+CAR;
+let MSEL=[];
+function mloadSel(){ MSEL=JSON.parse(store(MKEY())||'null')||MPRES[CAR][0][1].slice(); }
+const msave=()=>{ store(MKEY(),JSON.stringify(MSEL)); store('moyapulls',$('moyapulls').checked?'1':''); };
+const mname=k=>{ const c=CATK[k]; if(c&&c.n&&c.n!==k) return c.n.slice(0,60); const d=c&&c.d?c.d.replace(/^\[сметнато\]\s*/,''):''; return d?d.split(/[.;(]/)[0].slice(0,48):k; };
+const mgroup=c=>c.b==null?'Изчислени':(CAR==='e'?(c.b===3?'Основни (21 03)':c.b===5?'Скорост и предавка (21 05)':c.b===0x13?'MAF (21 13)':''):(CAR==='ml_m'&&[3,5,6,8].includes(c.b)?'Основни ':''))+(c.b==null?'':'Блок 21 '+c.b.toString(16).toUpperCase().padStart(2,'0'));
+function mblocks(){   // колко заявки на цикъл
+  const need=new Set(CAR==='e'?[3,5]:[]), seen=new Set();
+  const walk=k=>{ if(seen.has(k)) return; seen.add(k); const c=CATK[k]; if(!c) return; if(c.b==null) (c.dep||[]).forEach(walk); else need.add(c.b); };
   MSEL.forEach(walk); return need.size;
 }
 function mrender(){
-  MSEL=MSEL.filter(k=>CATK[k]||!CAT.length);
+  if(CAT.length) MSEL=MSEL.filter(k=>CATK[k]);
   $('moyachosen').innerHTML=MSEL.map((k,i)=>`<span title="${esc(k)}">${esc(mname(k))}<button data-mv="${i}" data-d="-1" title="наляво">◀</button><button data-mv="${i}" data-d="1" title="надясно">▶</button><button data-rm="${i}" title="махни">✕</button></span>`).join('')||'<span class="muted">Нищо не е избрано.</span>';
-  const nb=mblocks(); $('moyainfo').textContent=`${MSEL.length} стойности · ${nb} блока · ~${Math.max(3,Math.round(36/nb))}/с`;
+  const nb=mblocks(); $('moyainfo').textContent=`${MSEL.length} стойности · ${nb} блока · ~${Math.max(1,Math.round(36/Math.max(nb,1)))}/с`;
   document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ MSEL.splice(+b.dataset.rm,1); msave(); mrender(); mgroups(); });
   document.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.mv, j=i+(+b.dataset.d); if(j<0||j>=MSEL.length) return; [MSEL[i],MSEL[j]]=[MSEL[j],MSEL[i]]; msave(); mrender(); });
 }
 function mgroups(){
   const q=($('moyaq').value||'').toLowerCase(), g={};
-  CAT.filter(c=>!q||(c.k+' '+(c.d||'')).toLowerCase().includes(q)).forEach(c=>(g[mgroup(c)]=g[mgroup(c)]||[]).push(c));
-  const order=Object.keys(g).sort((a,b)=>(a==='Изчислени'?-2:a.startsWith('Основни')?-1:0)-(b==='Изчислени'?-2:b.startsWith('Основни')?-1:0)||a.localeCompare(b));
-  $('moyagroups').innerHTML=order.map(n=>`<fieldset><legend>${esc(n)}</legend>`+g[n].map(c=>`<label><input type="checkbox" data-k="${esc(c.k)}" ${MSEL.includes(c.k)?'checked':''}> ${esc(mname(c.k))} <small>${esc(c.k)}${c.u?' · '+esc(c.u):''}</small></label>`).join('')+'</fieldset>').join('');
+  CAT.filter(c=>!q||(c.k+' '+(c.n||'')+' '+(c.d||'')).toLowerCase().includes(q)).forEach(c=>(g[mgroup(c)]=g[mgroup(c)]||[]).push(c));
+  const rank=n=>n==='Изчислени'?0:n.startsWith('Основни')?1:2;
+  const order=Object.keys(g).sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b));
+  const many=CAT.length>400&&!q;   // ML двигателят има ~3000 стойности: групите са затворени, отварят се с клик
+  $('moyagroups').innerHTML=(many?'<p class="muted" style="font-size:13px">Над 3000 стойности: отвори блок или търси (напр. P3, Partikelfilter, Abgastemperatur, Lambda, Einspritzmenge).</p>':'')+
+    order.map(n=>`<fieldset><legend>${esc(n)} <small class="muted">(${g[n].length})</small></legend>`+(many&&rank(n)===2?`<details><summary class="muted" style="cursor:pointer;font-size:13px">покажи</summary>`:'')+
+      g[n].map(c=>`<label><input type="checkbox" data-k="${esc(c.k)}" ${MSEL.includes(c.k)?'checked':''}> ${esc(mname(c.k))} <small>${esc(c.k)}${c.u?' · '+esc(c.u):''}</small></label>`).join('')+(many&&rank(n)===2?'</details>':'')+'</fieldset>').join('');
   document.querySelectorAll('#moyagroups input').forEach(i=>i.onchange=()=>{ const k=i.dataset.k, x=MSEL.indexOf(k); if(i.checked&&x<0) MSEL.push(k); if(!i.checked&&x>=0) MSEL.splice(x,1); msave(); mrender(); });
 }
 async function loadCatalog(){
-  const r=await api('/api/catalog'); CAT=(r.data||[]); CATK={}; CAT.forEach(c=>CATK[c.k]=c);
-  $('moyapre').innerHTML=MPRE.map(([n],i)=>`<button class="btn sec" data-pre="${i}">${esc(n)}</button>`).join('');
-  document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{ MSEL=MPRE[+b.dataset.pre][1].filter(k=>CATK[k]); msave(); mrender(); mgroups(); });
+  const r=await api('/api/catalog?car='+CAR); const d=r.data||{};
+  CAT=(d.items||[]); CATFULL=d.full!==false; CATK={}; CAT.forEach(c=>CATK[c.k]=c);
+  mloadSel();
+  $('moyapre').innerHTML=MPRES[CAR].map(([n],i)=>`<button class="btn sec" data-pre="${i}">${esc(n)}</button>`).join('');
+  document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{ MSEL=MPRES[CAR][+b.dataset.pre][1].filter(k=>CATK[k]); msave(); mrender(); mgroups(); });
   $('moyapulls').checked=!!store('moyapulls'); $('moyapulls').onchange=msave;
+  $('moyapullsl').classList.toggle('hidden',CAR!=='e');
+  $('moyanote').textContent=CAR!=='e'&&!CATFULL?'Няма файла programa/ml_katalog.json – виждаш само основните стойности. Копирай го от Mac-а в папката programa.':(d.err?'Грешка в каталога: '+d.err:'');
   $('moyaq').oninput=mgroups; mrender(); mgroups();
 }
+$('moyacar').value=CAR;
+$('moyacar').onchange=()=>{ CAR=$('moyacar').value; store('moyacar',CAR); $('moyaq').value=''; loadCatalog(); };
 $('moyastart').onclick=async()=>{
   if(!MSEL.length){ alert('Избери поне една стойност.'); return; }
   $('moyastart').disabled=true;
-  const r=await api('/api/start',{mode:'moya',koloni:MSEL,pulls:$('moyapulls').checked});
+  const r=await api('/api/start',{mode:'moya',car:CAR,koloni:MSEL,pulls:CAR==='e'&&$('moyapulls').checked});
   $('moyastart').disabled=false;
   if(!r.ok){ alert(r.data?.msg||'Не тръгна.'); return; }
   VIEW='live'; resetLive(); poll(true);
