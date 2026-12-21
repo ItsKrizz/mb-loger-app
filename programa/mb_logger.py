@@ -288,6 +288,8 @@ def main():
             if blk not in [b for b, _ in extra_blocks]:
                 extra_blocks.append((blk, cr3_extra.BLOCKS[blk]))
 
+    if args.nm:                           # 21 22 се чете вече от --nm (с повече колони)
+        extra_blocks = [b for b in extra_blocks if b[0] != 0x22]
     known = dict(NM_BLOCKS + HEALTH_BLOCKS + INJ_BLOCKS)
     if cr3_extra:
         known.update(cr3_extra.BLOCKS)
@@ -407,7 +409,7 @@ def main():
                 if blocks and args.burzo:
                     # всеки път: кой реже горивото (0x36) и VNT основа (0x53); аванс/продължителност - през цикъл;
                     # останалите (дублиращи се или бавни) - по един на цикъл, на ред
-                    fast = [b for b in blocks if b[0] in (0x36, 0x53)]
+                    fast = [b for b in blocks if b[0] in (0x36, 0x53, 0x3F)]
                     inj = [b for b in blocks if b[0] in (0x44, 0x0D)]
                     slow = [b for b in blocks if b not in fast and b not in inj]
                     blocks = fast + ([inj[loops % len(inj)]] if inj else []) + ([slow[loops % len(slow)]] if slow else [])

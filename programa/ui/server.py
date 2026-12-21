@@ -42,8 +42,9 @@ MODES = [
     dict(id="razpoznai", group="main", title="Разпознай колата", kind="check", script="razpoznai.py", args=[],
          desc="Чете 21 03 от двигателя и казва дали е CR3 (E-класа: OM646/647/648) или CR4 (ML: OM642) и кои режими да ползваш. Само чете."),
     dict(id="osnoven", group="main", title="Двигател основен", kind="engine", rate="~11–12/с", script="mb_logger.py",
-         args=["--grupa", "turbo", "--avans", "--burzo"],
-         desc="Всичко за дърпания и настройка: буст, гориво (дадено/искано/ограничено), VNT, рейл, аванс, MAF, T2, ламбди."),
+         args=["--grupa", "turbo", "--grupa", "ogranichenia", "--avans", "--burzo"],
+         desc="Всичко за дърпания и настройка: буст, гориво (дадено/искано/ограничено), VNT, рейл, аванс, MAF, T2, ламбди "
+              "и кой ограничава момента (кутията, ASR, ECU)."),
     dict(id="ezhedneven", group="main", title="Двигател ежедневен", kind="engine", rate="~22/с", script="mb_logger.py", args=[],
          desc="Буст, гориво, рейл, температури, ламбди, предавка. Най-бърз, без аванс и искано гориво."),
     dict(id="zdrave", group="main", title="Двигател здраве", kind="engine", script="mb_logger.py", args=["--zdrave", "--grupa", "dyuzi"],
