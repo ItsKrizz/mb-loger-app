@@ -126,7 +126,7 @@ MIN_COLS = ["time_s", "rpm", "pedal_pct", "speed_kmh", "gear_info", "gear_calc",
             "boost_rel_bar", "boost_des_rel_bar", "vnt_pct", "atm_hPa",
             "fuel_mm3_hub", "fuel_real_mm3_hub", "rail_bar", "rail_des_bar",
             "charge_T2_C", "iat_T1_C", "coolant_C",
-            "maf_kgh", "maf_norm_kgh", "lambda_norm", "lambda_sd"]
+            "maf_kgh", "maf_norm_kgh", "lambda_maf", "lambda_ecu", "lambda_norm", "lambda_sd"]
 # --kratko: нужното за настройка (измерено + fuel_real_mm3_hub = горивото със скритото от NASTROIKI.txt) (гориво, буст, VNT, рейл, аванс, въздух, T2)
 KRATKO_COLS = ["time_s", "rpm", "pedal_pct", "speed_kmh", "gear_info",
                "fuel_mm3_hub", "fuel_real_mm3_hub", "q_wish_mm3", "q_setpoint_mm3",
@@ -493,7 +493,7 @@ def main():
                     print(f"\r{row.get('speed_kmh',0) or 0:4.0f}км/ч г{row.get('gear_calc') or '-'} {row.get('rpm',0):5.0f}rpm пед{row.get('pedal_pct',0):4.0f}% "
                           f"гор{row.get('fuel_mm3_hub',0):5.1f} буст{row.get('boost_rel_bar',0) or 0:5.2f}/"
                           f"{row.get('boost_des_rel_bar',0) or 0:4.2f} VNT{row.get('vnt_pct',0):4.0f}% "
-                          f"T2 {row.get('charge_T2_C',0):3.0f}°C λ{row.get('lambda_norm') or 0:5.2f}/{row.get('lambda_sd') or 0:4.2f}"
+                          f"T2 {row.get('charge_T2_C',0):3.0f}°C λ{row.get('lambda_maf') or 0:5.2f}/{row.get('lambda_ecu') or 0:4.2f}"
                           + (f" {row.get('nm_engine_out',0) or 0:4.0f}Nm" if args.nm else "")
                           + (f" кор4 {row.get('cyl4_corr_mm3',0) or 0:+.1f} {row.get('fuel_lph',0) or 0:4.1f}л/ч" if args.zdrave else "")
                           + (f" нач{row.get('soi_main_deg',0) or 0:5.1f}° край{row.get('eoi_deg_atdc',0) or 0:5.1f}°" if args.avans else "") + "   ",
